@@ -125,3 +125,5 @@ Since 0.78.0-r1 (kits 0.77.1 and 0.78.0, and the game, 28 November 2026): The Wr
 Since kit 0.78.1 (28 November 2026): the hamlet's strings are 60% steady and 40% failing (lit 10 seconds, three flickers, out 5 seconds); none fade.
 
 Since kit 0.78.2 (28 November 2026): trial words firs90, firs80 and firs70 draw the hamlet's nearest firs and bare trees at that share of their size, each with its own card; without them the game is as 0.78.1.
+
+Since 0.79.0-r1 (kit 0.79.0 and the game, 28 November 2026): the hamlet's nearest trees are 90% of their old size (firs100 is the old size, with its own card in place of firs90's); in every place each ground monster needs 170 lines of its stretch, or moves up to 600 lines to room, or is left out (The Wretched Noel has 5 to 10 fewer of about 55).

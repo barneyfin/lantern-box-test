@@ -1342,7 +1342,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}   /* kit 0.36.1: text 
 (function () {
   'use strict';
 
-  const VERSION = '0.78.2';
+  const VERSION = '0.79.0';
   // kit 0.18.0: the portal this copy was built for, set by build.py (python lantern-box/kit/build.py --portal crazygames <game>); the
   // arcade's own build leaves it empty. CrazyGames forbids a game's own full-screen button, so there the tile goes (ArchTile, HudTile).
   const PORTAL = '__LB_PORTAL__' === 'crazygames' ? 'crazygames' : '';
@@ -2296,9 +2296,9 @@ return {reset,level:v=>{lvl=v;if(out)out.gain.setTargetAtTime(0.5*v,ctx.currentT
 // The words themselves still read as before (TRIAL.sky and the rest are true unless old is given); a result names them only with old
 const TRIAL=(()=>{const m=/[?&]trial=([a-z0-9,]+)/i.exec((typeof location!=="undefined"&&location.search)||""),w=m?m[1].toLowerCase().split(","):[];
   const OLD=w.includes("old"),on=(k)=>w.includes(k)||!OLD;
-  return{old:OLD,fast:w.includes("fastest"),nodark:w.includes("nodark"),cloud:w.includes("cloud"),boss12:w.includes("boss12"),lines:w.includes("lines432")?432:w.includes("lines540")?540:0,few:w.includes("few"),nohud:w.includes("nohud"),hero:w.includes("hero"),mon:w.includes("mon"),snowstamp:w.includes("snowstamp"),snowsheet:on("snowsheet"),moonbox:on("moonbox"),moonhalf:on("moonhalf"),moonone:on("moonone"),shared:w.includes("shared"),flyone:w.includes("flyone"),flyref:w.includes("flyref"),flysheet:on("flysheet"),fly:(()=>{const t=w.find((x)=>/^fly[34]$/.test(x));return t?+t.slice(3):OLD?0:4;})(),flyroom:w.includes("flyroom"),thru:(()=>{const t=w.find((x)=>/^thru[1-4]$/.test(x));return t?+t.slice(4):OLD?0:4;})(),tilecrop:w.includes("tilecrop"),ripple:on("ripple"),foretrim:on("foretrim"),auto33:w.includes("auto33"),sky:on("sky"),bestlite:w.includes("bestlite"),paintfirst:w.includes("paintfirst"),leanpaint:on("leanpaint"),leanedge:on("leanedge"),autonote:w.includes("autonote"),tz:(()=>{const t=w.find((x)=>/^tz\d{2,3}$/.test(x));return t?+t.slice(2)/100:0;})(),fl:(()=>{const t=w.find((x)=>/^fl[0-3]$/.test(x));return t?+t.slice(2):null;})(),str:w.includes("strold")?null:w.includes("strdesign")?{pal:"design",r:2.4,all:false,word:"A"}:w.includes("strvivid")?{pal:"vivid",r:2.4,all:true,word:"B"}:w.includes("strmax")?{pal:"vivid",r:4,all:true,n:15,glow:0.45,word:"D"}:{pal:"vivid",r:3.2,all:true},firs:(()=>{const t=w.find((x)=>/^firs\d{2}$/.test(x));return t?+t.slice(4)/100:1;})()};})();   // kit 0.36.1: tz150, text shrunk as for an app that draws it at 150% (see TZ)   // kit 0.20.11: the branch trial (0.20.10) is now the kit's own; kit 0.20.12: the tree trial too (design system 16)   // kit 0.20.9: the rim trial (0.20.8) is now the kit's own rim
+  return{old:OLD,fast:w.includes("fastest"),nodark:w.includes("nodark"),cloud:w.includes("cloud"),boss12:w.includes("boss12"),lines:w.includes("lines432")?432:w.includes("lines540")?540:0,few:w.includes("few"),nohud:w.includes("nohud"),hero:w.includes("hero"),mon:w.includes("mon"),snowstamp:w.includes("snowstamp"),snowsheet:on("snowsheet"),moonbox:on("moonbox"),moonhalf:on("moonhalf"),moonone:on("moonone"),shared:w.includes("shared"),flyone:w.includes("flyone"),flyref:w.includes("flyref"),flysheet:on("flysheet"),fly:(()=>{const t=w.find((x)=>/^fly[34]$/.test(x));return t?+t.slice(3):OLD?0:4;})(),flyroom:w.includes("flyroom"),thru:(()=>{const t=w.find((x)=>/^thru[1-4]$/.test(x));return t?+t.slice(4):OLD?0:4;})(),tilecrop:w.includes("tilecrop"),ripple:on("ripple"),foretrim:on("foretrim"),auto33:w.includes("auto33"),sky:on("sky"),bestlite:w.includes("bestlite"),paintfirst:w.includes("paintfirst"),leanpaint:on("leanpaint"),leanedge:on("leanedge"),autonote:w.includes("autonote"),tz:(()=>{const t=w.find((x)=>/^tz\d{2,3}$/.test(x));return t?+t.slice(2)/100:0;})(),fl:(()=>{const t=w.find((x)=>/^fl[0-3]$/.test(x));return t?+t.slice(2):null;})(),str:w.includes("strold")?null:w.includes("strdesign")?{pal:"design",r:2.4,all:false,word:"A"}:w.includes("strvivid")?{pal:"vivid",r:2.4,all:true,word:"B"}:w.includes("strmax")?{pal:"vivid",r:4,all:true,n:15,glow:0.45,word:"D"}:{pal:"vivid",r:3.2,all:true},firs:(()=>{const t=w.find((x)=>/^firs\d{2,3}$/.test(x));return t?+t.slice(4)/100:0.9;})()};})();   // kit 0.36.1: tz150, text shrunk as for an app that draws it at 150% (see TZ)   // kit 0.20.11: the branch trial (0.20.10) is now the kit's own; kit 0.20.12: the tree trial too (design system 16)   // kit 0.20.9: the rim trial (0.20.8) is now the kit's own rim
 const TRIAL_FL=["look timing T0: Fastest as it is, a plain belt and the gold glass","look timing T1: his light kept, a plain belt and the gold glass","look timing T2: the strong glow and the red glass, its light added","look timing T3: the strong glow and the red glass, its light laid over"];   // kit 0.43.0
-const TRIAL_WORDS=[TRIAL.old&&"the old way of drawing (before kit 0.74.0)",TRIAL.firs!==1&&("the hamlet's nearest trees at "+Math.round(TRIAL.firs*100)+"% of their size"),!TRIAL.str&&"the hamlet's strings of lights as before kit 0.76.0",TRIAL.str&&TRIAL.str.word&&("the hamlet's strings of lights, choice "+TRIAL.str.word),TRIAL.nodark&&"the flyers without darken (timing only)",TRIAL.cloud&&"no light through the clouds",TRIAL.boss12&&"bosses' sweeps 12 a second",TRIAL.lines&&("picture "+TRIAL.lines+" lines"),TRIAL.few&&"fewer flyers and leaves",TRIAL.nohud&&"HUD hidden",TRIAL.hero&&"the wanderer's ripple with his steps",TRIAL.mon&&"monsters' waiting poses shared",TRIAL.snowstamp&&"the snow from stamps",TRIAL.old&&TRIAL.snowsheet&&"the snow stamped from one sheet",TRIAL.old&&TRIAL.moonbox&&"the moonlight only where it reaches",TRIAL.old&&TRIAL.moonhalf&&"the moonlight made at half size",TRIAL.old&&TRIAL.moonone&&"the moonlight made in one canvas",TRIAL.shared&&"the light and moonlight in one canvas",TRIAL.flyone&&"the flyers laid with one darken",TRIAL.flyref&&"the flyers laid Fastest's way, no darken",TRIAL.old&&TRIAL.flysheet&&"the bats drawn from one sheet",(TRIAL.old||TRIAL.fly!==4)&&TRIAL.fly&&("the flyers made in "+(TRIAL.fly===4?"one canvas":"two canvases")),TRIAL.flyroom&&"the flyers' wing pictures given room",(TRIAL.old||TRIAL.thru!==4)&&TRIAL.thru&&("the light through the clouds, way "+TRIAL.thru),TRIAL.tilecrop&&"scenery tiles cropped to what is in them",TRIAL.old&&TRIAL.ripple&&"the wanderer's ripple in a 2-second loop",TRIAL.old&&TRIAL.foretrim&&"the foreground layers trimmed",TRIAL.auto33&&"Automatic's line at 33 fps, with a note",TRIAL.old&&TRIAL.sky&&"the sky's work each frame cut",TRIAL.bestlite&&"Best paints as Faster does (timing only)",TRIAL.paintfirst&&"pictures painted before a frame draws",TRIAL.old&&TRIAL.leanpaint&&"one picture for puppets drawn the same",TRIAL.old&&TRIAL.leanedge&&"the puppets' edge canvases used again",TRIAL.autonote&&!TRIAL.auto33&&"Automatic says when it steps down",TRIAL.tz&&("text sized for an app's "+Math.round(TRIAL.tz*100)+"%"),TRIAL.fl!=null&&TRIAL_FL[TRIAL.fl]].filter(Boolean);
+const TRIAL_WORDS=[TRIAL.old&&"the old way of drawing (before kit 0.74.0)",TRIAL.firs!==0.9&&("the hamlet's nearest trees at "+Math.round(TRIAL.firs*100)+"% of their size"),!TRIAL.str&&"the hamlet's strings of lights as before kit 0.76.0",TRIAL.str&&TRIAL.str.word&&("the hamlet's strings of lights, choice "+TRIAL.str.word),TRIAL.nodark&&"the flyers without darken (timing only)",TRIAL.cloud&&"no light through the clouds",TRIAL.boss12&&"bosses' sweeps 12 a second",TRIAL.lines&&("picture "+TRIAL.lines+" lines"),TRIAL.few&&"fewer flyers and leaves",TRIAL.nohud&&"HUD hidden",TRIAL.hero&&"the wanderer's ripple with his steps",TRIAL.mon&&"monsters' waiting poses shared",TRIAL.snowstamp&&"the snow from stamps",TRIAL.old&&TRIAL.snowsheet&&"the snow stamped from one sheet",TRIAL.old&&TRIAL.moonbox&&"the moonlight only where it reaches",TRIAL.old&&TRIAL.moonhalf&&"the moonlight made at half size",TRIAL.old&&TRIAL.moonone&&"the moonlight made in one canvas",TRIAL.shared&&"the light and moonlight in one canvas",TRIAL.flyone&&"the flyers laid with one darken",TRIAL.flyref&&"the flyers laid Fastest's way, no darken",TRIAL.old&&TRIAL.flysheet&&"the bats drawn from one sheet",(TRIAL.old||TRIAL.fly!==4)&&TRIAL.fly&&("the flyers made in "+(TRIAL.fly===4?"one canvas":"two canvases")),TRIAL.flyroom&&"the flyers' wing pictures given room",(TRIAL.old||TRIAL.thru!==4)&&TRIAL.thru&&("the light through the clouds, way "+TRIAL.thru),TRIAL.tilecrop&&"scenery tiles cropped to what is in them",TRIAL.old&&TRIAL.ripple&&"the wanderer's ripple in a 2-second loop",TRIAL.old&&TRIAL.foretrim&&"the foreground layers trimmed",TRIAL.auto33&&"Automatic's line at 33 fps, with a note",TRIAL.old&&TRIAL.sky&&"the sky's work each frame cut",TRIAL.bestlite&&"Best paints as Faster does (timing only)",TRIAL.paintfirst&&"pictures painted before a frame draws",TRIAL.old&&TRIAL.leanpaint&&"one picture for puppets drawn the same",TRIAL.old&&TRIAL.leanedge&&"the puppets' edge canvases used again",TRIAL.autonote&&!TRIAL.auto33&&"Automatic says when it steps down",TRIAL.tz&&("text sized for an app's "+Math.round(TRIAL.tz*100)+"%"),TRIAL.fl!=null&&TRIAL_FL[TRIAL.fl]].filter(Boolean);
   const World = (function () {
   "use strict";
 /* ============================== helpers ============================== */
@@ -3923,7 +3923,7 @@ class Scene{
           const sp=S.snowmenNear[posmod(hsh(58,k),S.snowmenNear.length)],fl=hsh(53,k)%2===0,e=ext(sp,1,fl),q=clamp(bx+((hsh(59,k)%1000)/1000)*cw,bx+125+e[0],bx+cw-175-e[1]);
           CLEAR_LOG.push([4,"other",q-e[0],q+e[1]]);fir(sp,q-lx,yfn(q)+8,1,fl,false,k+7);}
         else if(q0<0.2&&NEAR_BARE==="traced"){const sp=S.bareNear[posmod(hsh(63,k),S.bareNear.length)],kk=(0.88+r()*0.2)*TRIAL.firs,fl=r()<0.5,e=ext(sp,kk,fl);nearF.push([px-e[0],px+e[1]]);CLEAR_LOG.push([4,"house",px-e[0],px+e[1]]);fir(sp,X,yfn(px)+12,kk,fl,false);}
-        else if(q0<0.2&&NEAR_BARE==="kit")put(pick(Pp.t4),X,yfn(px)+10,(0.8+r()*0.2)*TRIAL.firs,r()<0.5);else grove(F.f4,px,yfn,10,(0.8+r()*0.3)*TRIAL.firs,q0<0.6?1:2,STAR_ON(k));   // kit 0.78.2: ?trial=firs90, firs80, firs70 (Barney: "They are too imposing and block out the background too much in places")   // stars are rare: only the nearest firs carry one, the tallest of a group
+        else if(q0<0.2&&NEAR_BARE==="kit")put(pick(Pp.t4),X,yfn(px)+10,(0.8+r()*0.2)*TRIAL.firs,r()<0.5);else grove(F.f4,px,yfn,10,(0.8+r()*0.3)*TRIAL.firs,q0<0.6?1:2,STAR_ON(k));   // kit 0.78.2: ?trial=firs90, firs80, firs70 (Barney: "They are too imposing and block out the background too much in places"); kit 0.79.0: 90% chosen ("90% please."), firs100 is the old size   // stars are rare: only the nearest firs carry one, the tallest of a group
         r();r();
         const ax=X-120,ay=yfn(px-120)-160,bx2=X+200+r()*80,by=yfn(px+200)-160,qx=(ax+bx2)/2,qy=Math.max(ay,by)+40;
         fairies.push([ax,ay,qx,qy,bx2,by,k]);x.lineWidth=1;x.strokeStyle=INK;x.beginPath();x.moveTo(ax,ay);x.quadraticCurveTo(qx,qy,bx2,by);x.stroke();
@@ -16041,6 +16041,22 @@ function patchAt(g, x, K) {
   const half = Math.max(-K.box[0], K.box[1]) + 2;
   return b - a > 2 * half + 40 ? [a + half, b - half] : null;
 }
+// 0.79.0-r1 (Barney, 28 November 2026: "There needs to be a monster placement rule which prevents too many monsters on short sections like this.
+// They don't have anywhere to move and just get stuck"). Every ground monster needs ROOM lines of its stretch (the ground between the pits, steep
+// banks and pieces either side): a stretch holds one monster for every ROOM lines, and always one if it holds any. One that would not fit goes to
+// the nearest stretch with room, up to MOVE_MAX lines away, keeping clear of the checkpoints as before; if there is none it is left out.
+// No random numbers are drawn here, so every other monster keeps its kind and its spot. Testing's crowd is left as it is
+const ROOM = 170, MOVE_MAX = 600;   // every place (Barney: "This needs to be system wide across all levels. Not basic release/ crazy game version"); 170 measured against 150 and 200: the hamlet keeps about 50 of its 55, the tightest stretch 188 lines a monster
+function stretchAt(g, x) {            // the stretch under x, [a, b], or null over a pit, bank or piece
+  let a = 20, b = g.L.arena - 20;
+  for (const [w0, w1] of g.walls) { if (w1 <= x) a = Math.max(a, w1); else if (w0 >= x) b = Math.min(b, w0); else return null; }
+  return [a, b];
+}
+function roomAt(g, x) {               // whether the stretch under x has room for one more ground monster
+  const s = stretchAt(g, x); if (!s) return false;
+  const n = g.mons.filter((m) => MON[m.kind].ground && m.sx >= s[0] && m.sx <= s[1]).length;
+  return n < Math.max(1, Math.floor((s[1] - s[0]) / ROOM));
+}
 function spawnMonsters(g, lb) {
   g.mons = [];
   g.walls = g.L.pits.concat(g.L.banks.filter((b) => Math.abs(bankRise(g, b)) >= BANK_MIN), g.pieces.map((p) => [p.x0, p.x1]));
@@ -16069,7 +16085,16 @@ function makeMonster(g, kind, x0, n, near) {
   if (!near && g.L.checkpoints.some((c) => x0 > c.x - 120 && x0 < c.x + 320)) return null;   // never by a checkpoint, so a return is safe
   let x = x0, patch = null;
   if (K.ground) {
-    for (const off of [0, 25, -25, 50, -50, 80, -80]) { const p = patchAt(g, x0 + off, K); if (p) { patch = p; x = clampTo(x0 + off, p); break; } }
+    let ground = false;                // 0.79.0-r1: whether a near spot had ground (as before), with or without room
+    const tryAt = (off) => {
+      const p = patchAt(g, x0 + off, K); if (!p) return false;
+      ground = true;
+      const xx = clampTo(x0 + off, p);
+      if (!near && (!roomAt(g, xx) || (Math.abs(off) > 80 && g.L.checkpoints.some((c) => xx > c.x - 120 && xx < c.x + 320)))) return false;
+      patch = p; x = xx; return true;
+    };
+    for (const off of [0, 25, -25, 50, -50, 80, -80]) if (tryAt(off)) break;
+    if (!patch && ground && !near) for (let d = 150; d <= MOVE_MAX && !patch; d += 75) { if (!tryAt(d)) tryAt(-d); }   // further, only for one the near spots had ground but no room for
     if (!patch) return null;
   }
   const alt = K.ground ? 0 : (n % 2) * 22;   // flyers hang at two heights, so neighbours differ
