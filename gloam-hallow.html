@@ -1342,7 +1342,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}   /* kit 0.36.1: text 
 (function () {
   'use strict';
 
-  const VERSION = '0.81.0';
+  const VERSION = '0.82.0';
   // kit 0.18.0: the portal this copy was built for, set by build.py (python lantern-box/kit/build.py --portal crazygames <game>); the
   // arcade's own build leaves it empty. CrazyGames forbids a game's own full-screen button, so there the tile goes (ArchTile, HudTile).
   const PORTAL = '__LB_PORTAL__' === 'crazygames' ? 'crazygames' : '';
@@ -9683,9 +9683,14 @@ return{build,set,setPotion,stickShow,ICON,POT,OPTS,oct,ensureDefs,ROLL_ZONE,inRo
     let progress = null;
     if (saveCfg) { try { progress = loadSave(); } catch (e) { console.error(e); progress = {}; } }
     const saveProgress = () => { if (saveCfg && progress) { progress.v = saveVersion; store.set(saveKey, progress); } };
+    // kit 0.82.0 (Barney, 29 November 2026, for Gloam Hallow's looks won in play: "the looks should be kept"): save.keep(old, fresh) may carry
+    // parts of the old record into the fresh one as it is cleared, and answers true if it did (the fresh record is then written). And
+    // save.clear, the confirmation's words, may be a function (clear(lb)), for words that depend on what the player has
     function clearProgress() {
+      const old = progress;
       store.remove(saveKey);
       progress = freshSave();
+      if (saveCfg.keep && old) { let kept = false; try { kept = saveCfg.keep(old, progress) === true; } catch (e) { reportError(e); progress = freshSave(); } if (kept) saveProgress(); }
       if (saveCfg.onClear) { try { saveCfg.onClear(api); } catch (e) { reportError(e); } }
     }
     const audio = makeAudio(settings);
@@ -10746,7 +10751,10 @@ return{build,set,setPotion,stickShow,ICON,POT,OPTS,oct,ensureDefs,ROLL_ZONE,inRo
     }
     // kit 0.10.0: onLeave(g, lb) in the config hears of a run left before its end (Restart or Quit to menu), so the game can bank what it earned
     function leaveRun() { if (state.inGame && !state.over && cfg.onLeave) { try { cfg.onLeave(state.game, api); } catch (e) { reportError(e); } } }
-    const startOver = () => { sfx('confirm'); pauseWhy = false; leaveRun(); closeDialog(); startGame(); };
+    // kit 0.82.0 (Barney, 29 November 2026, for a seasonal level that closes while the page is open): canRepeat(lb) in the config, answering
+    // false, says the run just played (lb.run) can't be played again: Play again and Restart (which still banks the run first) then go to the title
+    const canRepeat = () => { if (typeof cfg.canRepeat !== 'function') return true; try { return cfg.canRepeat(api) !== false; } catch (e) { reportError(e); return true; } };
+    const startOver = () => { sfx('confirm'); pauseWhy = false; leaveRun(); if (!canRepeat()) return quitToTitle(); closeDialog(); startGame(); };
     // kit 0.80.0 (design system 35; Barney, 28 November 2026: "Quitting - hands over at end"): onQuit(g, lb) in the config may take Quit to menu
     // over for a run (true): the pause closes and the game ends the run its own way (lb.runEnd), whose plaque then leads to the menu. Any other
     // answer, or none, quits as before (onLeave, then the title)
@@ -11016,7 +11024,9 @@ return{build,set,setPotion,stickShow,ICON,POT,OPTS,oct,ensureDefs,ROLL_ZONE,inRo
       const { panel, face } = plaque('lb-cl-t', 400, 440, 'gap:12px;padding:22px 22px 18px', 'is-centred');
       panel.setAttribute('role', 'alertdialog');
       panel.setAttribute('aria-describedby', 'lb-cl-d');
-      const note = txt('p', 'lb-note', saveCfg.clear || 'Everything this game has saved will be gone. High scores and settings stay.');
+      let words = saveCfg.clear;
+      if (typeof words === 'function') { try { words = words(api); } catch (e) { reportError(e); words = ''; } }   // kit 0.82.0
+      const note = txt('p', 'lb-note', words || 'Everything this game has saved will be gone. High scores and settings stay.');
       note.id = 'lb-cl-d';
       note.style.textAlign = 'center';
       const k = button('Keep it', true, true);
@@ -12609,7 +12619,9 @@ return{build,set,setPotion,stickShow,ICON,POT,OPTS,oct,ensureDefs,ROLL_ZONE,inRo
          lb.saveProgress(); Settings then offers Clear saved progress (from the title). lb.runEnd(info, delay) ends the run with the run's
          end in place of game over (see runEnd). onLeave(g, lb) hears of a run left by Restart or Quit to menu. Kit 0.80.0: onQuit(g, lb), answering true, takes Quit to menu over for that run (the pause closes; the game calls lb.runEnd).
          Kit 0.81.0 (design system 32): lb.win({ earned: { text, worn, look: { belt, hat } } }), what a win newly gave; lb.placeCard(..,
-         { first: words }), a gold line of the game's own; lb.ui.lookPic(w, h, { belt, hat, crop }), his picture in the looks. credits: { music: [line,
+         { first: words }), a gold line of the game's own; lb.ui.lookPic(w, h, { belt, hat, crop }), his picture in the looks.
+         Kit 0.82.0: save: { clear(lb), keep(old, fresh) }, the clear confirmation's words from the game, and what a clear keeps;
+         canRepeat(lb), false where Play again and Restart can't start lb.run again (they go to the title). credits: { music: [line,
          note], sound: line } words the Credits plaque. Kit 0.10.2: shrine: { bank(lb) } puts the Echo Shrine on the title's arch in High
          scores' place (the kit's stand-in until it is built) and High scores on an arch tile beside sound. lb.sfx('defeat', echo) and lb.sfx('echo', 25): the wisp's echo, louder the more it
          gives. lb.keyLetter('A'): the letter on the player's own keyboard in that place, for a game's own hints. P pauses and resumes,
@@ -12947,7 +12959,6 @@ const CG_PIECES = {
 };
 
 const PLACES = ['night', 'storm', 'dawn', 'mist'];
-const NOEL_TRACK = 2;                // Iron Solstice, The Wretched Noel's own (Barney, 26 November 2026; it leaves the build with the level)
 const TRACK = { night: 0, storm: 0, dawn: 1, mist: 1 };   // The Long Vigil, then Lantern in the Moor from Dawn's place card
 
 // Moving (picture lines and seconds; starting figures, to tune in play)
@@ -13329,6 +13340,11 @@ function readRecord(old) {
   r.doubled = typeof old.doubled === 'string' && /^\d{4}-\d\d-\d\d$/.test(old.doubled) ? old.doubled : '';
   const od = old.diffs && typeof old.diffs === 'object' ? old.diffs : {}, os = old.streak && typeof old.streak === 'object' ? old.streak : {};   // design system 25
   r.diffs = { infusion: diffOk(od.infusion) ? od.infusion : 'normal', rot: diffOk(od.rot) ? od.rot : 'normal' };
+  Object.keys(SEASON_RUNS).forEach((id) => { if (diffOk(od[id])) r.diffs[id] = od[id]; });   // step G4: a seasonal level's, kept only once chosen
+  if (old.seasons && typeof old.seasons === 'object' && !Array.isArray(old.seasons)) {       // and which have been played (for where the choice opens)
+    const played = {}; Object.keys(SEASON_RUNS).forEach((id) => { if (old.seasons[id] === true) played[id] = true; });
+    if (Object.keys(played).length) r.seasons = played;
+  }
   r.streak = { key: typeof os.key === 'string' && /^(bare|infusion|rot):(easy|normal|hard)?$/.test(os.key) ? os.key : '', n: whole(os.n, 0, 99, 0) };
   const log = readRunLog(old.runLog);  // the Night pass, part D: the playtest's run log (the run log, below), kept by every copy
   if (log) r.runLog = log;
@@ -13398,13 +13414,13 @@ const dailyDue = (lb, run) => run === 'infusion' && lb.progress.doubled !== toda
 function bankRun(g, lb, ended, bonus) {
   if (g.banked) return g.banked;
   if (g.echoDue > 0) { lb.addWisps(g.echoDue); g.echoDue = 0; }
-  const rec = lb.progress, earned = lb.wisps + (bonus || 0) + (g.run === 'noel' && g.gift ? g.gift.n : 0), day = today();   // step G2: and The Wretched Noel's present
-  const daily = ended && earned > 0 && g.run !== 'noel' && dailyDue(lb, g.run);   // (step G2: the day's double never on the present)
+  const rec = lb.progress, earned = lb.wisps + (bonus || 0) + (seasonal(g) && g.gift ? g.gift.n : 0), day = today();   // step G2: and The Wretched Noel's present
+  const daily = ended && earned > 0 && !seasonal(g) && dailyDue(lb, g.run);   // (step G2: the day's double never on the present)
   const base = scaled(earned, g.run, g.diff), stolen = daily ? base * DAILY : base;   // the setting's share first (DIFF), then the day's double
   const b = { was: rec.echo, stolen, daily: daily ? stolen : null, first: ended && !rec.played, furthest: rec.furthest };
   rec.echo += stolen;
   if (daily) rec.doubled = day;
-  if (g.run !== 'rot' && g.run !== 'noel') rec.furthest = Math.max(rec.furthest, g.won ? PLACES.length : g.p);   // (step G2: The Wretched Noel's hamlet is no place on the journey)   // the journey's furthest place (an arena is no place reached)
+  if (g.run !== 'rot' && !seasonal(g)) rec.furthest = Math.max(rec.furthest, g.won ? PLACES.length : g.p);   // (step G2: The Wretched Noel's hamlet is no place on the journey)   // the journey's furthest place (an arena is no place reached)
   if (ended) rec.played = true;
   delete rec.saved;                    // part C: game over, Finish, the second loop's win, Restart and Quit to menu leave no run to continue
   lb.saveProgress();
@@ -13477,7 +13493,7 @@ function runEndInfo(g, lb) {
   runEnded(g, lb, 'over');             // the Night pass, part D: the playtest's run log (it notes only the first ending)
   let near = null;
   if (boss && boss.hp > 0 && boss.name && boss.st !== 'wait' && boss.st !== 'defeat' && boss.st !== 'done') near = { boss: boss.name, left: boss.hp / boss.max };
-  else if (!b.first && g.p > b.furthest && g.run !== 'rot' && g.run !== 'noel') near = { furthest: PLACE_NAMES[g.p] };   // not on the very first run: it has nothing to beat (Barney); an arena is no place reached (The Endless Rot's run's end: step 6)
+  else if (!b.first && g.p > b.furthest && g.run !== 'rot' && !seasonal(g)) near = { furthest: PLACE_NAMES[g.p] };   // not on the very first run: it has nothing to beat (Barney); an arena is no place reached (The Endless Rot's run's end: step 6)
   const u = nextUnlock(rec), now = Math.min(b.stolen, rec.echo);   // step 5e-1: asked again after the Echo Shrine, so as the bank now stands
   const next = u ? { kind: u.kind, name: u.name, towards: u.towards, price: u.price, was: rec.echo - now, now } : null, news = rotNews(g, lb);
   const sg = suggestion(g, lb, b), share = shareText(g.run, g.diff);   // design system 25
@@ -13486,7 +13502,7 @@ function runEndInfo(g, lb) {
   // design system 25 (RunEnd): the big number stays what was collected; on Shallow or Agony the echo stolen line under it says what was kept
   if (share) { o.share = share; if (b.daily == null) o.kept = b.stolen; }
   if (sg) o.suggest = sg;
-  if (g.run === 'noel') o.gift = g.gift && g.gift.n ? { n: g.gift.n } : { n: 0, line: NOEL_GIFT_LINE };   // step G2 (design system 32, RunEnd): the present beside its echo
+  if (seasonal(g)) o.gift = g.gift && g.gift.n ? { n: g.gift.n } : { n: 0, line: SEASON.giftNone };   // step G2 (design system 32, RunEnd): the present beside its echo
   if (g.run === 'infusion') o.best = { id: 'infusion', n: scaled(lb.wisps, g.run, g.diff), words: 'echo', setting: g.diff };   // design system 23 (HighScores): the most echo in one Echo Infusion run, its "New best" (25: with the setting it was made on)
   if (news) o.news = news;
   return o;
@@ -13672,28 +13688,6 @@ function wearBelt(lb, id) {
   lb.sfx('confirm');
 }
 function turnHat(lb) { const w = wonNow(lb); if (!w.hat) return; w.hat = w.hat === 'on' ? 'off' : 'on'; looksSaved(lb); lb.sfx('confirm'); }
-/*NOEL<*/
-// The Wretched Noel's own details for what is written to be shared by any seasonal level (January, Barney, 28 November 2026: an Easter
-// level will reuse it). Step G4 adds its dates, and brings the rest of the level's own details here
-const SEASON = {
-  until: '5 January',
-  gives: { easy: ['belt'], normal: ['belt', 'hat'], hard: ['belt', 'hat', 'glow'] },   // what a first win on each setting gives
-  how: { belt: 'Win on Shallow', hat: 'Win on Grim', glow: 'Win on Agony' },            // the Earned tab, on what is not yet won
-  // what is new, by name. The first three are the design's; the rest, for a player with some already, are Barney's choice ("Clear names",
-  // 29 November 2026). Won in order (a win gives everything the settings below it give), so there are no others
-  words: { 'belt': 'the candy cane belt', 'belt hat': 'the candy cane belt and the Christmas hat', 'belt hat glow': 'the belt, the hat and the glow',
-    'hat': 'the Christmas hat', 'hat glow': "the Christmas hat and the belt's glow", 'glow': "the candy cane belt's glow" },
-};
-/*>NOEL=
-const SEASON = null;   // no seasonal level is in the build
-*/
-// whether the seasonal level is open to play. Step G4 gives it the dates: until then, wherever the level can be played (on the test link, with
-// Testing's row for it on)
-/*NOEL<*/
-const seasonOpen = (lb) => NOEL && (!lb.test || !!lb.test.noel);
-/*>NOEL=
-const seasonOpen = () => false;
-*/
 const looksLeft = (lb, diff) => (SEASON && cosmeticsOn(lb) ? (SEASON.gives[diff || 'normal'] || []).filter((id) => !wonNow(lb)[id]) : []);   // what a win on this setting would newly give
 // a win's new looks, worn at once (from the next run) and saved; null when nothing is new. A newly won glow puts its belt on too (Barney,
 // 29 November 2026: "Put the belt on"), so it shows
@@ -13975,21 +13969,31 @@ const LOCK_SVG = '<svg viewBox="0 0 14 16" aria-hidden="true"><rect x="1.5" y="7
 // CM215 (Barney, 14 November 2026: "In playtest mode have the endless rot unlocked as default in this version of the game only"): in the
 // playtest's copy it is open from the start, without the saved flag (the flag still comes with the Ghost, and its news plaque with it); a
 // new player's choice still opens on The Bare Reckoning, as it opens on The Endless Rot only once the Ghost is beaten or it was last played
+// step G4 (design system 32, Modes): the seasonal level takes Hysteria's place for its weeks: locked before them, open in them with no unlock,
+// and then Hysteria's "Coming soon" is back. While it is open everyone sees the choice, a new player too (The Bare Reckoning, The Endless
+// Rot, locked, and it). The choice opens on it until it has been played once (rec.seasons), then by the rule above
 function chooseRun(lb, start) {
   if (wantCheck(lb)) return start('bare');   // step 5f-1: the play check needs no choice
   if (lb.test && lb.test.rot) return start('rot');   // design system 23: Testing's straight way into The Endless Rot
-  if (NOEL && lb.test && lb.test.noel) return start('noel');   // The Wretched Noel, step G1: Testing's way in, until the choice of run has it (step G4)
-  const rec = lb.progress, bought = anyBought(rec), open = !!rec.rotOpen || PLAYTEST;
-  if (!bought && !open) return start('bare');
+/*NOEL<*/
+  if (SEASON_ON && lb.test && lb.test.noel) return start(SEASON.id);   // Testing's straight way into The Wretched Noel, on the setting last chosen for it
+/*>NOEL*/
+  const rec = lb.progress, bought = anyBought(rec), open = !!rec.rotOpen || PLAYTEST, when = seasonState(lb), season = when === 'open';
+  if (!bought && !open && !season) return start('bare');
   const runs = bought ? RUNS.slice() : [RUNS[0]];
   if (open) runs.push(ROT_RUN); else runs.push(Object.assign({ locked: true, lockTerms: 'Locked · fell The Veiled Ghost' }, ROT_RUN));   // locked: shown as a goal
+  // the last place: the seasonal level, open, or locked before its first day; otherwise Hysteria, locked until it is built
+  if (season) runs.push({ id: SEASON.id, name: SEASON.name, note: SEASON.note, terms: SEASON.terms });
+  else if (when === 'before') runs.push({ locked: true, name: SEASON.name, note: SEASON.note, lockTerms: SEASON.lockTerms });
+  else runs.push({ locked: true, name: 'Hysteria', note: HYSTERIA, lockTerms: 'Coming soon · 500 echo at the Echo Shrine' });
   // design system 25: set, each run's setting as the picker shows it; it becomes the run's remembered setting only as that run starts
   const pick = { id: open && (rec.lastRun === 'rot' || (!bought && !!rec.rotOpen)) ? 'rot' : 'infusion', set: { infusion: rec.diffs.infusion, rot: rec.diffs.rot } };
+  if (season) { pick.set[SEASON.id] = rec.diffs[SEASON.id] || 'normal'; if (!(rec.seasons && rec.seasons[SEASON.id])) pick.id = SEASON.id; }
   const at = runs.filter((r) => !r.locked).findIndex((r) => r.id === pick.id);
   lb.ui.open((ui) => modesPlaque(lb, ui, start, pick, runs), Math.max(0, at));
 }
-/* design system 25 (Modes; the kit's styles from 0.35.0, tried on the test page's runsPicker). runs: the entries before Hysteria, in
-   order: four in all two by two, three side by side, on a computer (the plaque 780 wide) and a phone (804). Under them the foot row,
+/* design system 25 (Modes; the kit's styles from 0.35.0, tried on the test page's runsPicker). runs: the entries, in order, the
+   last Hysteria or a seasonal level (step G4): four two by two, three side by side, on a computer (the plaque 780 wide) and a phone (804). Under them the foot row,
    for whichever run is chosen: its name, the picker (Shallow, Grim, Agony, each with its share of the echo as a figure; Grim has none)
    and the buttons; on a phone Start and Back sit there too, Start at the outer edge, and the header keeps the heading alone. A run with a
    setting shows it as a tag on its entry; a locked run has none. The Bare Reckoning has no setting: with it chosen the picker is held
@@ -13997,12 +14001,12 @@ function chooseRun(lb, start) {
    picker, where left and right change the setting at once and up returns; Enter starts and Backspace goes back from anywhere. The
    entries are not the kit's menu items, so the chosen run keeps its brass band while the picker has the focus. */
 function modesPlaque(lb, ui, start, pick, runs) {
-  const phone = ui.phone, rec = lb.progress, four = runs.length + 1 === 4, cols = four ? 2 : 3, set = pick.set;
-  const has = (id) => Object.prototype.hasOwnProperty.call(set, id);   // The Echo Infusion and The Endless Rot
+  const phone = ui.phone, rec = lb.progress, four = runs.length === 4, cols = four ? 2 : 3, set = pick.set;
+  const has = (id) => Object.prototype.hasOwnProperty.call(set, id);   // The Echo Infusion, The Endless Rot and a seasonal level
   const { panel, face } = ui.plaque('gh-md', 780, 804, phone ? 'gap:10px;padding:12px 14px 14px' : 'gap:10px;padding:16px 20px 12px');
   const list = ui.el('div', 'lb-modes is-row' + (four ? ' is-four' : ''));
   list.setAttribute('role', 'radiogroup'); list.setAttribute('aria-labelledby', 'gh-md');
-  const items = [], buttons = [], ids = [], cell = [], tags = {};   // cell: each entry's item index, or -1 when locked (Hysteria the last)
+  const items = [], buttons = [], ids = [], cell = [], tags = {};   // cell: each entry's item index, or -1 when locked
   let SEG = -1;                        // the picker's place among the items, after the runs
   // the foot row: the chosen run's name, its picker, the buttons
   // design system 29 (Barney, 22 November 2026, from CrazyGames' QA tool, where a run's name ran into "Shallow"): the label reads
@@ -14052,7 +14056,6 @@ function modesPlaque(lb, ui, start, pick, runs) {
     buttons.push(b); ids.push(r.id); list.append(b); cell.push(i);
     items.push({ el: b, noClick: true, focus: () => { pick.id = r.id; show(); return b; }, activate: go });
   });
-  lockedEntry('Hysteria', HYSTERIA, 'Coming soon · 500 echo at the Echo Shrine');
   SEG = items.length;
   // by direction, a locked entry never chosen; down from the lowest run is the picker, where the run has one
   const to = (k) => (k >= 0 && k < cell.length ? cell[k] : -1);
@@ -14092,43 +14095,96 @@ const PLAYTEST = /\/gloam-hallow-playtest\//.test(location.pathname) || /[?&]pla
 // Barney, 14 November 2026: the run log on his own test link too (its address only), to measure how far he gets as The Endless Rot's
 // difficulty is tuned; never in the arcade's build elsewhere or the CrazyGames build. Its menu's "Your runs" opens ?runs, as the playtest's
 const TEST_LINK = /\/lantern-box-test\//.test(location.pathname);
-// The Wretched Noel, Gloam Hallow's Christmas level (BRIEF-wretched-noel.md; PLAN-wretched-noel.md, step G1; kit 0.46.0 to 0.50.1). NOEL is its one
-// switch: on only on the test link, or with ?noel in the address, so the CrazyGames build and the playtest copy play exactly as before until Barney says.
-// Its run is g.run 'noel' on the kit's place 'yule' (The Snowbound Hamlet): PLACES stays the four, and g.p is The Old Town's index, so the
-// per-place tables pitch it at The Old Town's step and Night's own extras stay out. Its boss fights on the Gaping Tree's tables ('mist')
-const NOEL = TEST_LINK || /[?&]noel\b/.test(location.search);
-const NOEL_RUN = { id: 'noel', name: 'The Wretched Noel' };
-const NOEL_P = 1;                      // The Old Town's place in PLACES: the brief's "pitched at The Old Town's step of the climb"
-const NOEL_MIX = { M: ['hatmaw', 'ghoul2'], big: [0.15, 0.35], extra: [0, 2],   // The Old Town's sections and extras (no flyers)
-  // Barney, 26 November 2026: "35 20 25 20": each monster drawn from these shares, the same all along the level, in place of the patterns'
-  // roles (whose flyers had all become present crawlers: 76% of them); as many monsters as before
-  // and (the same day) a step up at each lantern, the whole level still 35 20 25 20: a share for each stage, the start to the first lantern,
-  // the first to the second, the second to the boss's door (about 13, 22 and 22 monsters on Grim)
-  share: [[['crawler', 0.50], ['hatmaw', 0.15], ['ghoul2', 0.25], ['walker', 0.10]],    // the present crawler, the gonk, the gingerbread man, the wind-up toy
-          [['crawler', 0.34], ['hatmaw', 0.20], ['ghoul2', 0.26], ['walker', 0.20]],
-          [['crawler', 0.27], ['hatmaw', 0.23], ['ghoul2', 0.24], ['walker', 0.26]]] };
+/* ---------- a seasonal level (steps G1 to G4; BRIEF-wretched-noel.md; Barney, 28 November 2026: "a future Easter level will reuse it") ----------
+   A run of its own on a place of the kit's, in the build for a few weeks: shown locked before its date, open between its dates by the
+   device's own clock, then gone, with nothing to upload on the day. What any such level shares is written once, here and where it is
+   used: the dates, its entry in the choice of run, its present, its own track, its looks and its saved run. Everything that is this
+   level's own is in SEASON, and the shared code asks seasonal(g) (or isSeason(id)) and reads it from there. An Easter level is a SEASON
+   of its own, its run's name added to SEASON_RUNS, with its art in the kit. With no level in the build SEASON is null, and none of it
+   shows or runs. */
+// every seasonal level there has been, by its run's id in a saved run and the run log: these stay once a level leaves the build, so a run
+// saved in one still pays its present (endSaved), and the run log still names it
+const SEASON_RUNS = { noel: { name: 'The Wretched Noel', short: 'Noel', boss: 'The Sprung Horror' } };
+const seasonRun = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(SEASON_RUNS, id);
+/*NOEL<*/
 // 0.80.0-r1 (design system 35; Barney, 28 November 2026: "B as a starter I will balance from there when playing the level"; then "Keep the
 // build-up"): the ribbon bow, the hamlet's flyer (the bat's behaviour, kit 0.80.0's look), takes 15% at every stage and the four take 85% of their
 // shares there, so the level's build-up stays. With ?trial=bows (for timing the bows on the Fire) it takes half, the rest in the same proportions
 const NOEL_BOWS = /[?&]trial=[a-z0-9,]*\bbows\b/i.test(location.search) ? 0.5 : 0.15;
-NOEL_MIX.share = NOEL_MIX.share.map((st) => st.map(([k, w]) => [k, w * (1 - NOEL_BOWS)]).concat([['bat2', NOEL_BOWS]]));
-// Barney, 26 November 2026: in The Wretched Noel the wind-up toy 10% faster and the gingerbread man 20% (how fast they move; their legs step
-// with the lines walked, so they step faster too)
-const NOEL_PACE = { walker: 1.1, ghoul2: 1.2 };
-const noelPace = (g, m) => (g.run === 'noel' && NOEL_PACE[m.kind]) || 1;
-const NOEL_BOSS = Object.assign({}, BOSS.mist, { hp: 45 });   // the Gaping Tree's fight at The Tentacled Skull's health, 45 blows (the brief, starting)
-const NOEL_LANTERN = ['the first lantern', 'the second lantern', 'the third lantern', 'Boss'];   // its four lanterns' words under Continue (the plan's question 5: provisional)
-const NOEL_WIN = { heading: 'The Frostbitten Triumph', lead: '', line: 'The toys lie shattered, and the winter dark yields nothing more.' };   // the brief's words; the win card itself is step G2
-// step G2 (design system 32, Loot; the brief's part 5): The Wretched Noel's present. Its echo on Grim by the furthest point reached along the
-// way: the first lantern along the way 30, the second 60, the boss's door 90, The Sprung Horror beaten 150 (starting figures), each varied by up
-// to 10% either way as it is reached (ARCADE.md); the setting's share (Shallow ×0.75, Agony ×1.5) on the echo stolen line, as every run;
-// no day's double. Banked with the run (bankRun), whichever way it ends
-const NOEL_GIFT = [0, 30, 60, 90, 150], NOEL_GIFT_VARY = 0.1, NOEL_GIFT_LINE = 'Reach the first lantern for a present.', NOEL_GROWS = 'The present grows';
-const giftAt = (g, lb, at) => {      // the present raised to stage at (1 to 4), once; true if it grew
-  if (g.run !== 'noel' || !g.gift || at <= g.gift.at || at >= NOEL_GIFT.length) return false;
-  g.gift.at = at; g.gift.n = Math.max(1, Math.round(NOEL_GIFT[at] * (1 + (lb.rand() * 2 - 1) * NOEL_GIFT_VARY))); return true;
+// SEASON_ON is the level's one switch: on only on the test link, or with ?noel in the address, so the CrazyGames build and the playtest copy play
+// exactly as before until Barney says (the plan's step 9: the upload switches it on)
+const SEASON_ON = TEST_LINK || /[?&]noel\b/.test(location.search);
+// The Wretched Noel, Gloam Hallow's Christmas level. Its run is g.run 'noel' on the kit's place 'yule' (The Snowbound Hamlet): PLACES stays the
+// four, and g.p is The Old Town's index, so the per-place tables pitch it at The Old Town's step and Night's own extras stay out
+const SEASON = {
+  id: 'noel', name: SEASON_RUNS.noel.name, short: SEASON_RUNS.noel.short, place: 'yule',
+  // its dates, year, month (0 is January) and day, each at that day's local midnight (Barney, 29 November 2026): open from 18 December, gone from 5 January
+  opens: [2026, 11, 18], closes: [2027, 0, 5], until: '5 January',
+  // the choice of run (design system 32, Modes): Barney's line and terms, and the terms while it is locked
+  note: 'No hearth burns in the mire. Only wrapped horrors and hollow carols.', terms: "Everything you've bought \u00b7 until 5 January", lockTerms: 'Opens 18 December',
+  track: 2,                            // Iron Solstice, its own (Barney, 26 November 2026; it leaves the build with the level)
+  wind: 'mist',                        // the Mist's wind for now (the hamlet has no sound of its own designed)
+  p: 1,                                // The Old Town's place in PLACES: the brief's "pitched at The Old Town's step of the climb"
+  bossOf: 'mist', boss: Object.assign({}, BOSS.mist, { hp: 45 }),   // The Sprung Horror fights on the Gaping Tree's tables, at The Tentacled Skull's health, 45 blows (the brief, starting)
+  door: 3,                             // the boss's door, the last of its four lanterns
+  // its four lanterns' words under Continue (Barney, 29 November 2026: "Match the present": the first lantern is the one that earns it)
+  lanterns: ['the start', 'the first lantern', 'the second lantern', 'Boss'],
+  mix: { M: ['hatmaw', 'ghoul2'], big: [0.15, 0.35], extra: [0, 2],   // The Old Town's sections and extras (no flyers)
+    // Barney, 26 November 2026: "35 20 25 20": each monster drawn from these shares, the same all along the level, in place of the patterns'
+    // roles (whose flyers had all become present crawlers: 76% of them); as many monsters as before
+    // and (the same day) a step up at each lantern, the whole level still 35 20 25 20: a share for each stage, the start to the first lantern,
+    // the first to the second, the second to the boss's door (about 13, 22 and 22 monsters on Grim)
+    share: [[['crawler', 0.50], ['hatmaw', 0.15], ['ghoul2', 0.25], ['walker', 0.10]],    // the present crawler, the gonk, the gingerbread man, the wind-up toy
+            [['crawler', 0.34], ['hatmaw', 0.20], ['ghoul2', 0.26], ['walker', 0.20]],
+            [['crawler', 0.27], ['hatmaw', 0.23], ['ghoul2', 0.24], ['walker', 0.26]]].map((st) => st.map(([k, w]) => [k, w * (1 - NOEL_BOWS)]).concat([['bat2', NOEL_BOWS]])) },
+  // Barney, 26 November 2026: the wind-up toy 10% faster and the gingerbread man 20% (how fast they move; their legs step with the lines
+  // walked, so they step faster too)
+  pace: { walker: 1.1, ghoul2: 1.2 },
+  win: { heading: 'The Frostbitten Triumph', lead: '', line: 'The toys lie shattered, and the winter dark yields nothing more.' },   // the brief's words
+  // step G2 (design system 32, Loot; the brief's part 5): the present. Its echo on Grim by the furthest point reached along the way: the
+  // first lantern along the way 30, the second 60, the boss's door 90, The Sprung Horror beaten 150 (starting figures), each varied by up
+  // to 10% either way as it is reached (ARCADE.md); the setting's share (Shallow ×0.75, Agony ×1.5) on the echo stolen line, as every run;
+  // no day's double. Banked with the run (bankRun), whichever way it ends
+  gift: [0, 30, 60, 90, 150], giftVary: 0.1, giftNone: 'Reach the first lantern for a present.', giftGrows: 'The present grows',
+  // step G3 (design system 32): what a first win on each setting gives, how the Earned tab says to win it, and what is new, by name. The
+  // first three words are the design's; the rest, for a player with some already, are Barney's choice ("Clear names", 29 November 2026).
+  // Won in order (a win gives everything the settings below it give), so there are no others
+  gives: { easy: ['belt'], normal: ['belt', 'hat'], hard: ['belt', 'hat', 'glow'] },
+  how: { belt: 'Win on Shallow', hat: 'Win on Grim', glow: 'Win on Agony' },
+  words: { 'belt': 'the candy cane belt', 'belt hat': 'the candy cane belt and the Christmas hat', 'belt hat glow': 'the belt, the hat and the glow',
+    'hat': 'the Christmas hat', 'hat glow': "the Christmas hat and the belt's glow", 'glow': "the candy cane belt's glow" },
+  // step 4b (kit 0.56.6): its puppets' pictures to paint ahead (seasonWarm), and its boss's
+  warm: [{ kind: 'crawler', walk: true }, { kind: 'ghoul2', walk: true }, { kind: 'walker', walk: true }, { kind: 'hatmaw', walk: true },
+    { kind: 'crawler', attack: 'lunge', len: ATK_T.lunge }, { kind: 'ghoul2', attack: 'swipe', len: ATK_T.swipe }, { kind: 'walker', attack: 'low', len: ATK_T.low },
+    { kind: 'walker', attack: 'high', len: ATK_T.high }, { kind: 'hatmaw', attack: 'spit', len: ATK_T.spit }, { kind: 'hatmaw', attack: 'bite', len: ATK_T.bite },
+    { bow: true }],                    // 0.80.0-r1: the ribbon bow's one sheet (kit 0.80.0), at every Picture setting
+  bossWarm: [{ boss: true }],
 };
-const placeKey = (g, p) => (g.run === 'noel' ? 'yule' : PLACES[p == null ? g.p : p]);   // the kit's place for a run's level
+/*>NOEL=
+const SEASON = null, SEASON_ON = false;   // no seasonal level is in the build
+*/
+const isSeason = (id) => !!SEASON && SEASON_ON && id === SEASON.id, seasonal = (g) => !!SEASON && g.run === SEASON.id;
+/* step G4: where the seasonal level is in its weeks, by the device's clock: 'before' its first day (locked), 'open', or 'after' its last;
+   '' with none in the build. Asked afresh each time, so a page left open changes at midnight. The playtest's copy opens it early, as it did
+   The Endless Rot (Barney, 25 November 2026); on the test link Testing's dates row decides, and its straight way in counts as open. A run
+   going on as it closes can be finished, and its win still gives its looks (Barney, 29 November 2026: "End saved, finish open"); it can't
+   be played again (canRepeat), and one saved is ended as the page next opens, its present paid (settleSaved). */
+const seasonDay = (d) => new Date(d[0], d[1], d[2]).getTime();
+function seasonState(lb) {
+  if (!SEASON || !SEASON_ON) return '';
+  const t = lb.test || {}, now = Date.now();
+  if (t.season === 'before' || t.season === 'open' || t.season === 'after') return t.season;
+  if (t.noel) return 'open';
+  return now >= seasonDay(SEASON.closes) ? 'after' : PLAYTEST || now >= seasonDay(SEASON.opens) ? 'open' : 'before';
+}
+const seasonOpen = (lb) => seasonState(lb) === 'open';
+const seasonPace = (g, m) => (seasonal(g) && SEASON.pace[m.kind]) || 1;
+const giftAt = (g, lb, at) => {      // the present raised to stage at (1 to 4), once; true if it grew
+  if (!seasonal(g) || !g.gift || at <= g.gift.at || at >= SEASON.gift.length) return false;
+  g.gift.at = at; g.gift.n = Math.max(1, Math.round(SEASON.gift[at] * (1 + (lb.rand() * 2 - 1) * SEASON.giftVary))); return true;
+};
+const placeKey = (g, p) => (seasonal(g) ? SEASON.place : PLACES[p == null ? g.p : p]);   // the kit's place for a run's level
+const placeWind = (g) => (seasonal(g) ? SEASON.wind : PLACES[g.p]), placeTrack = (g) => (seasonal(g) ? SEASON.track : TRACK[PLACES[g.p]]);   // its background sound, and its track
 const RUN_LOG = PLAYTEST || TEST_LINK;
 const CHECK_LINK = /[?&]check\b/.test(location.search);
 const wantCheck = (lb) => CHECK_LINK || !!(lb.test && lb.test.check);
@@ -14136,6 +14192,7 @@ const wantCheck = (lb) => CHECK_LINK || !!(lb.test && lb.test.check);
 // The Endless Rot on as well
 const CHECK_ROT = /[?&]check=rot\b/.test(location.search);
 const wantRotCheck = (lb) => CHECK_ROT || !!(lb.test && lb.test.check && lb.test.rot);
+/*NOEL<*/
 const CHECK_NOEL = /[?&]check=noel\b/.test(location.search);   // The Wretched Noel's play check (the test link's card; step G1, Barney, 25 November 2026)
 // step 4b (Barney, 26 November 2026: the Fire is a target again; "prepare the speed tests and I will do all the tests tonight"): ?check=noelparts,
 // The Wretched Noel's play check with the hamlet's costs left out one at a time, so one run on the Fire shows what each costs in play (the
@@ -14148,19 +14205,15 @@ const CHECK_NOELFLY = /[?&]check=noelfly\b/.test(location.search);   // kit 0.71
 const CHECK_NOELSTEPS = /[?&]check=noelsteps\b/.test(location.search);   // kit 0.71.1: the sleigh and its bats taken apart a step at a time (NOEL_STEPS)
 const CHECK_NOELSIZE = /[?&]check=noelsize\b/.test(location.search);   // kit 0.71.2: small pictures drawn from canvases of four sizes (NOEL_SIZE)
 const CHECK_NOELLEAN = /[?&]check=noellean\b/.test(location.search);   // kit 0.73.0: the sleigh and its bats made in fewer canvases (NOEL_LEAN)
+/*>NOEL*/
 const CHECK_LEGS_MAX = 40, CHECK_TRIALS_MAX = 16;   // 0.68.0-r1: the most legs and trial words a check's result is read with (readCheck)
 // and in each of its legs, how many puppet pictures were painted a second while timed (the kit's count, world.stats.cast): many means the
 // puppets are being painted again and again, few that their cost is in drawing them
 // step 4b (kit 0.56.6; Barney, 26 November 2026: "Yes, paint ahead"): the hamlet's puppet pictures painted before they are wanted, at Picture:
 // Fastest (the Fire caught as each pose was painted the first time it showed): the four monsters' walks and attacks during the place card,
 // 40 ms a frame under its black, then one a frame if any are left; the boss's from the third lantern on, one a frame
-const NOEL_WARM = [{ kind: 'crawler', walk: true }, { kind: 'ghoul2', walk: true }, { kind: 'walker', walk: true }, { kind: 'hatmaw', walk: true },
-  { kind: 'crawler', attack: 'lunge', len: ATK_T.lunge }, { kind: 'ghoul2', attack: 'swipe', len: ATK_T.swipe }, { kind: 'walker', attack: 'low', len: ATK_T.low },
-  { kind: 'walker', attack: 'high', len: ATK_T.high }, { kind: 'hatmaw', attack: 'spit', len: ATK_T.spit }, { kind: 'hatmaw', attack: 'bite', len: ATK_T.bite },
-  { bow: true }];   // 0.80.0-r1: the ribbon bow's one sheet (kit 0.80.0), at every Picture setting
-const NOEL_BOSS_WARM = [{ boss: true }];
-function noelWarm(g, w, lb) {
-  if (g.run !== 'noel' || !w.hamlet || !w.hamlet.warm) return;
+function seasonWarm(g, w, lb) {
+  if (!seasonal(g) || !w.hamlet || !w.hamlet.warm) return;
   // kit 0.57.1 (Barney, 26 November 2026: "Yes, go ahead"; the Fire's check: its first part still painting 2.5 a second, the card over before the
   // 116 pictures were): while the card is black (0.5 to 1.9 s into it) up to 400 ms a frame, unseen; a slow frame moves the card's clock at most
   // 0.25 s, so on a slow device its black lasts a little longer instead of the painting spilling into play. 40 ms a frame either side of that
@@ -14170,11 +14223,12 @@ function noelWarm(g, w, lb) {
   if (g.mode === 'card') { if (g.cardT0 == null) g.cardT0 = lb.time; } else g.cardT0 = null;
   const C = g.check, quiet = !!C && !C.done && (C.phase === 'settle' || C.phase === 'lead' || C.phase === 'warm');
   const ct = g.cardT0 == null ? -1 : lb.time - g.cardT0, ms = quiet ? 400 : ct < 0 ? 0 : ct >= 0.5 && ct < 1.9 ? 400 : 40, t0 = performance.now();
-  const left = w.hamlet.warm(NOEL_WARM, ms);
-  g.warmLeft = left + (g.lastCp >= 3 && (g.mode === 'card' || quiet || !left) ? w.hamlet.warm(NOEL_BOSS_WARM, ms) : 0);
+  const left = w.hamlet.warm(SEASON.warm, ms);
+  g.warmLeft = left + (g.lastCp >= 3 && (g.mode === 'card' || quiet || !left) ? w.hamlet.warm(SEASON.bossWarm, ms) : 0);
   if (performance.now() - t0 > 4) lb.pictureSkip();   // a frame that painted ahead is not one for Picture: Automatic to time
 }
 const castPaints = (lb) => { const st = lb.world.stats; return st && st.cast ? Object.values(st.cast).reduce((a, b) => a + (+b || 0), 0) : 0; };
+/*NOEL<*/
 const NOEL_PARTS = [
   { part: 'everything', off: {} },
   { part: 'no moonlight on the clouds', off: { moon: true } },
@@ -14299,7 +14353,10 @@ const NOEL_LEAN = [
   { part: 'no sleigh or bats', off: { fly: true }, way: 4, moon: 1, fly: 0, sheet: true, compare: true },
   { part: 'everything, again', off: {}, way: 4, moon: 1, fly: 0, sheet: true },
 ];
-const wantNoelCheck = (lb) => NOEL && (CHECK_NOEL || CHECK_NOELPARTS || CHECK_NOELLAYERS || CHECK_NOELTHRU || CHECK_NOELCOST || CHECK_NOELFLY || CHECK_NOELSTEPS || CHECK_NOELSIZE || CHECK_NOELLEAN || !!(lb.test && lb.test.check && lb.test.noel));
+const wantNoelCheck = (lb) => SEASON_ON && (CHECK_NOEL || CHECK_NOELPARTS || CHECK_NOELLAYERS || CHECK_NOELTHRU || CHECK_NOELCOST || CHECK_NOELFLY || CHECK_NOELSTEPS || CHECK_NOELSIZE || CHECK_NOELLEAN || !!(lb.test && lb.test.check && lb.test.noel));
+/*>NOEL=
+const wantNoelCheck = () => false;
+*/
 // the play check's figures (see the play check, at the end): seconds to settle, to time a leg's frames and to time its drawing, as the
 // test page's speed check (WARM, RUN, LOAD), and at most 6 s of play while its drawing is timed; eight frames a refresh then; 30 ways for
 // each place's encounters to fall; the picture settled once at one level for 3.2 s (10 s at most); 150 walked before a stretch's timing;
@@ -14431,37 +14488,37 @@ const clockText = (s) => {
 function portalNote(g, lb) {
   if (!g.L) return;
   if (g.run === 'rot') { lb.portalContext({ place: PLACE_SHORT[g.p], run: ROT_NAME, wave: g.wave ? g.wave.n : 0, lives: Math.max(0, g.lives) }); return; }   // step 5: the mode and the wave
-  const w = runWhere(g), run = RUNS.find((x) => x.id === g.run);
-  const o = { place: PLACE_SHORT[w.p], loop: w.loop, lives: Math.max(0, g.lives), run: run ? run.name : '', boss: w.boss };
+  const w = runWhere(g), season = seasonRun(g.run) ? SEASON_RUNS[g.run] : null, run = season || RUNS.find((x) => x.id === g.run);   // step G4: the seasonal level's own names (it had been The Old Town's place, with no run)
+  const o = { place: season ? season.short : PLACE_SHORT[w.p], loop: w.loop, lives: Math.max(0, g.lives), run: run ? run.name : '', boss: w.boss };
   if (!w.boss && w.st) { o.stretch = w.st; o.section = w.sec; }
   lb.portalContext(o);
 }
-function runWhereText(lb, w, twice) {   // twice: the run went round again, so the second loop is said
+function runWhereText(lb, w, twice, season) {   // twice: the run went round again, so the second loop is said
   const p = Math.max(0, Math.min(3, Math.floor(Number(w.p) || 0)));
   const along = typeof w.at === 'number' && isFinite(w.at) ? Math.round(w.at) + '% along' : '';
-  const n = Number.isInteger(w.st) && w.st >= 1 && w.st <= 10 ? ', stretch ' + w.st + ' of 10' : '';   // the climb: 1 to 5 before the halfway lantern
-  const at = w.boss === true ? lb.world.bossNames[PLACES[p]] : PLACE_SHORT[p] + (/^[A-Z]$/.test(w.sec) ? ' section ' + w.sec + n : '') +
+  const n = !season && Number.isInteger(w.st) && w.st >= 1 && w.st <= 10 ? ', stretch ' + w.st + ' of 10' : '';   // the climb: 1 to 5 before the halfway lantern
+  const at = w.boss === true ? (season ? season.boss : lb.world.bossNames[PLACES[p]]) : (season ? season.short : PLACE_SHORT[p]) + (/^[A-Z]$/.test(w.sec) ? ' section ' + w.sec + n : '') +
     (along || (twice && w.loop === 2) ? ' (' + [along, twice && w.loop === 2 ? 'second loop' : ''].filter(Boolean).join(', ') + ')' : '');
   return at + (w.boss === true && twice && w.loop === 2 ? ' (second loop)' : '');
 }
 function runLine(lb, r) {
   if (r.run === 'rot') return rotRunLine(lb, r);   // The Endless Rot's own line
   const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
-  const twice = r.loop === 2, run = RUNS.find((x) => x.id === r.run);
+  const twice = r.loop === 2, season = seasonRun(r.run) ? SEASON_RUNS[r.run] : null, run = season || RUNS.find((x) => x.id === r.run);   // step G4
   const lost = Array.isArray(r.lost) ? r.lost.filter((q) => q && typeof q === 'object').slice(0, 9) : [];
   const life = (q) => {
     const cause = q.by === 'pit' ? 'a pit' : q.by === 'boss' ? 'its ' + (RUN_ATK[q.atk] || 'blow') : RUN_MON[q.by] ? RUN_MON[q.by] + "'s " + (RUN_ATK[q.atk] || 'blow') : 'a blow';
     const left = q.boss === true && num(q.left) != null ? ' (' + (q.by === 'boss' ? 'it' : 'the boss') + ' had ' + Math.round(q.left) + '% left)' : '';
-    return runWhereText(lb, q, twice) + ' at ' + clockText(num(q.t) || 0) + ', ' + cause + left;
+    return runWhereText(lb, q, twice, season) + ' at ' + clockText(num(q.t) || 0) + ', ' + cause + left;
   };
   let end;
-  if (r.end === 'win') end = 'won both loops';
+  if (r.end === 'win') end = season ? 'won' : 'won both loops';
   else if (r.end === 'finish') end = 'won and chose Finish';
   else end = (num(r.won1) != null && r.loop !== 2 ? 'won the first loop, then ' : '') + (RUN_END[r.end] || 'left by closing the page') + ' ' +
-    (r.boss === true ? 'at ' : 'in ') + runWhereText(lb, r, twice);
+    (r.boss === true ? 'at ' : 'in ') + runWhereText(lb, r, twice, season);
   const echo = num(r.echo) != null ? Math.round(r.echo) + ' echo' : 'no echo banked';
-  return 'Run ' + (num(r.n) || '?') + (typeof r.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(r.day) ? ', ' + r.day : '') + ', ' + (run ? run.name : 'a run') + (diffOk(r.diff) ? ' (' + DIFF_NAME[r.diff] + ')' : '') + ', ' +
-    (twice ? 'into the second loop' : 'first loop') + ': ' + end + ' after ' + clockText(num(r.t) || 0) + ' played, ' + echo + '. ' +
+  return 'Run ' + (num(r.n) || '?') + (typeof r.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(r.day) ? ', ' + r.day : '') + ', ' + (run ? run.name : 'a run') + (diffOk(r.diff) ? ' (' + DIFF_NAME[r.diff] + ')' : '') +
+    (season ? '' : twice ? ', into the second loop' : ', first loop') + ': ' + end + ' after ' + clockText(num(r.t) || 0) + ' played, ' + echo + '. ' +
     (lost.length ? 'Lives lost: ' + lost.map(life).join('; ') + '.' : 'No lives lost.') + runGainedText(lb, r, twice);
 }
 // part G: " Life gained after The Veiled Ghost, The Tentacled Skull; at five lives after The Moor Mother." (the second loop said when the run went round)
@@ -14530,7 +14587,7 @@ function readSaved(o, lb) {            // a saved run read back, every value che
   const ids = (v, ok) => Array.isArray(v) && v.every((x) => typeof x === 'string' && ok(x)) && new Set(v).size === v.length;
   if (!obj(o) || o.v !== RUN_V) return null;
   if (o.run === 'rot') return readRotSaved(o);   // step 5: The Endless Rot's own
-  if ((o.run !== 'bare' && o.run !== 'infusion' && !(NOEL && o.run === 'noel')) || !int(o.loop, 1, 2) || !int(o.p, 0, PLACES.length - 1) || !int(o.cp, 0, o.run === 'noel' ? 3 : 2) || !int(o.lives, 0, SAVED_LIVES)) return null;   // (The Wretched Noel: with its switch on; four lanterns)
+  if ((o.run !== 'bare' && o.run !== 'infusion' && !isSeason(o.run)) || !int(o.loop, 1, 2) || !int(o.p, 0, PLACES.length - 1) || !int(o.cp, 0, isSeason(o.run) ? SEASON.door : 2) || !int(o.lives, 0, SAVED_LIVES)) return null;   // (The Wretched Noel: with its switch on; four lanterns)
   if (o.slots != null && !int(o.slots, LIVES, LIVES_MAX)) return null;   // part G: the row's lanterns (a run saved before part G has none)
   if (!unit(o.health) || !unit(o.mana) || !int(o.armour, 0, 3) || !obj(o.sword) || !int(o.sword.reach, 0, 2) || !int(o.sword.bite, 0, 2)) return null;
   if (['fire', 'bolt', 'acid'].indexOf(o.attack) < 0 || !obj(o.spells) || !int(o.spells.heal, 0, 3) || !int(o.spells.atk, 0, 3)) return null;
@@ -14552,7 +14609,7 @@ function readSaved(o, lb) {            // a saved run read back, every value che
     graces: o.graces.slice(), warded: o.warded === true, grave: o.grave === true, echo: o.echo,
     took: { scroll: took.scroll === true, sword: took.sword === true }, potLine: { health: pl.health === true, mana: pl.mana === true },
     teach: o.teach === true, taught: Array.isArray(o.taught) ? o.taught.filter((x) => typeof x === 'string').slice(0, 12) : [], t: o.t, n: o.n,
-    gift: o.run === 'noel' && obj(o.gift) && int(o.gift.at, 0, NOEL_GIFT.length - 1) && int(o.gift.n, 0, 1000) ? { n: o.gift.n, at: o.gift.at } : null };   // step G2 (null: worked out again)
+    gift: isSeason(o.run) && obj(o.gift) && int(o.gift.at, 0, SEASON.gift.length - 1) && int(o.gift.n, 0, 1000) ? { n: o.gift.n, at: o.gift.at } : null };   // step G2 (null: worked out again)
 }
 // the run written: o.fresh, a lantern lit or a place begun (a new continue); o.full, a life just lost (he comes back with both bars full);
 // o.health, The Grave Refuses' rising. Never the play check, nor a run already banked.
@@ -14568,17 +14625,17 @@ function runSave(g, lb, o) {
     graces: g.bound.slice(), warded: !!g.warded, grave: !!g.graveSpent, echo: Math.max(0, Math.round(lb.wisps + g.echoDue)),
     took: { scroll: !!g.took.scroll, sword: !!g.took.sword }, potLine: { health: !!g.potLine.health, mana: !!g.potLine.mana },
     teach: !!g.teach, taught: Object.keys(g.taught), t: Math.round(lb.time + (g.t0 || 0)), n: g.log ? g.log.n : 0,
-    gift: g.run === 'noel' && g.gift ? { n: g.gift.n, at: g.gift.at } : undefined };   // step G2: The Wretched Noel's present so far
+    gift: seasonal(g) && g.gift ? { n: g.gift.n, at: g.gift.at } : undefined };   // step G2: The Wretched Noel's present so far
   lb.saveProgress();
 }
 // a saved run ended away from play: Abandon the run ('abandon'), or one that can't be continued, found as the page opens ('closed'). Its
 // echo is banked the way Quit to menu banks it: no run's end, and it uses neither the day's doubled run nor the first run. raw: as stored.
 function endSaved(lb, raw, end) {
   const rec = lb.progress, num = (v, a, b) => (typeof v === 'number' && isFinite(v) ? Math.max(a, Math.min(b, Math.floor(v))) : a);
-  const gift = raw.run === 'noel' && raw.gift && typeof raw.gift === 'object' ? num(raw.gift.n, 0, 1000) : 0;   // step G2: The Wretched Noel's present
+  const gift = seasonRun(raw.run) && raw.gift && typeof raw.gift === 'object' ? num(raw.gift.n, 0, 1000) : 0;   // step G2: The Wretched Noel's present
   const echo = scaled(num(raw.run === 'rot' && raw.now && typeof raw.now === 'object' ? raw.now.echo : raw.echo, 0, 1e9) + gift, raw.run, raw.diff), n = num(raw.n, 0, 1e9);   // step 5: The Endless Rot's echo so far
   rec.echo += echo;
-  if (raw.run !== 'noel' && Number.isInteger(raw.p) && raw.p >= 0 && raw.p < PLACES.length) rec.furthest = Math.max(rec.furthest, raw.p);   // only a place that can be read
+  if (!seasonRun(raw.run) && Number.isInteger(raw.p) && raw.p >= 0 && raw.p < PLACES.length) rec.furthest = Math.max(rec.furthest, raw.p);   // only a place that can be read
   const L = n > 0 && rec.runLog ? rec.runLog.runs.find((r) => r.n === n && !r.end) : null;   // the playtest's run log
   if (L) { L.end = end; L.echo = echo; }
   delete rec.saved;
@@ -14590,7 +14647,8 @@ function settleSaved(lb) {             // as the page opens
   SETTLED = true;
   if (!raw) return;
   const sv = readSaved(raw, lb);
-  if (sv && !sv.used && sv.lives > 0) { rec.saved = sv; return; }   // it waits on the title
+  const closed = isSeason(raw.run) && seasonState(lb) === 'after';   // step G4: a seasonal level's, once it has closed, is ended and its present paid
+  if (sv && !sv.used && sv.lives > 0 && !closed) { rec.saved = sv; return; }   // it waits on the title
   if (raw.run === 'rot') { const nw = (readRotSaved(raw) || {}).now; if (raw.v === RUN_V && nw && nw.felled > 0 && diffOk(raw.diff)) lb.bests.offer('rot', nw.felled, 'felled \u00b7 wave ' + nw.wave, raw.diff); }   // step 5 (Barney, 14 November 2026): its felled count still stands for the personal best (design system 25: its setting's; a run saved before the settings offers none, as the bests from before are wiped)
   const echo = endSaved(lb, raw, 'closed');
   lb.titleLine(echo > 0 ? 'Your last run ended. Its ' + echo + ' echo was kept.' : 'Your last run ended.');   // Barney's words (PlaqueLine)
@@ -14606,7 +14664,7 @@ function resumeRun(g, lb, sv) {
   g.spells = { heal: sv.spells.heal }; g.spells[g.attack] = sv.spells.atk; g.spellList = sv.list.slice();
   g.graces = {}; g.bound = []; sv.graces.forEach((id) => { g.graces[id] = true; g.bound.push(id); }); heldToKit(g, lb);
   g.taught = {}; sv.taught.forEach((id) => { g.taught[id] = true; });
-  if (sv.run === 'noel') { g.gift = sv.gift ? { n: sv.gift.n, at: sv.gift.at } : { n: 0, at: 0 }; if (!sv.gift) for (let k = 1; k <= sv.cp; k++) giftAt(g, lb, k); }   // step G2: the present so far
+  if (isSeason(sv.run)) { g.gift = sv.gift ? { n: sv.gift.n, at: sv.gift.at } : { n: 0, at: 0 }; if (!sv.gift) for (let k = 1; k <= sv.cp; k++) giftAt(g, lb, k); }   // step G2: the present so far
   sv.used = true; lb.progress.saved = sv;   // one continue for each lantern lit
   const L = RUN_LOG && sv.n > 0 && lb.progress.runLog ? lb.progress.runLog.runs.find((r) => r.n === sv.n && !r.end) : null;   // the run log's own line carries on
   if (L) { g.log = L; runLb = lb; g.t0 = Math.max(g.t0, typeof L.t === 'number' && isFinite(L.t) ? Math.round(L.t) : 0); }
@@ -14615,7 +14673,7 @@ function resumeRun(g, lb, sv) {
   g.health = sv.health; g.mana = sv.mana; g.manaShown = sv.mana; g.ret = { health: sv.health, mana: sv.mana };
   lb.addWisps(sv.echo);
   lb.hud.health(0); lb.hud.mana(0); lb.hud.armour(g.armour); lb.hud.lives(g.lives, { slots: g.slots }); hudSpells(g, lb); lb.hud.potCap(g.potCap.health, g.potCap.mana); lb.hud.potions(g.pots.health, g.pots.mana);
-  lb.fade(1); lb.ambient(PLACES[g.p]); lb.music(TRACK[PLACES[g.p]]);
+  lb.fade(1); lb.ambient(placeWind(g)); lb.music(placeTrack(g));   // step G4: the seasonal level's own too (a continued Noel had played Blood Red Rain's)
   g.mode = 'return'; g.mt = 0; g.safeT = 0; g.hurtT = 9;
   return g;
 }
@@ -14630,17 +14688,22 @@ LanternBox.game({
   // step 5e-5 (design system version 12, WinCard): the three lines, and Barney's line offering the second loop
   win: { heading: 'A grim triumph.', lead: 'The flesh yields.', line: 'Gloam Hallow remembers not your suffering.',
     loop: 'Fell The Wandering Rot to begin anew\u2014walk the cursed path once more against darker terrors.', lifeBonus: LIFE_BONUS },
-  music: [{ data: () => window.GLOAM_HALLOW_MUSIC_1 }, { data: () => window.GLOAM_HALLOW_MUSIC_2 }, { data: () => window.GLOAM_HALLOW_MUSIC_3, seasonal: true }],   // (the third, Iron Solstice, for The Wretched Noel, unpacked only for it: kit 0.56.0)   // kit 0.28.0: looked up when needed, as the soundtrack comes at the end of the file
+  music: [{ data: () => window.GLOAM_HALLOW_MUSIC_1 }, { data: () => window.GLOAM_HALLOW_MUSIC_2 }/*NOEL<*/, { data: () => window.GLOAM_HALLOW_MUSIC_3, seasonal: true }/*>NOEL*/],   // (the third, Iron Solstice, for The Wretched Noel, unpacked only for it: kit 0.56.0)   // kit 0.28.0: looked up when needed, as the soundtrack comes at the end of the file
   place: 'night',
   crazygames: { accountSave: CG_PIECES.accountSave, earlyTitle: CG_PIECES.earlyTitle, usernameInitials: CG_PIECES.usernameInitials, happyMoments: CG_PIECES.happyMoments },   // kits 0.37.0 to 0.40.0: the CrazyGames build's pieces (CG_PIECES, at the top)
   // step 5d (kit 0.10.0): saved progress through the kit, its Clear's words, and Credits
   save: { version: SAVE_VERSION, fresh: freshRecord, read: readRecord,
-    clear: 'Your stolen echo and everything bought at the Echo Shrine will be gone, and the next run starts as a first run, hints and all. High scores and settings stay.' },
-  credits: { music: ['Music made with Google Gemini', 'The Long Vigil \u00b7 Lantern in the Moor \u00b7 Iron Solstice'], sound: 'Two sound effects from Pixabay; the rest made in code' },
+    // step G4 (kit 0.82.0; Barney, 29 November 2026: "the looks should be kept but after the level closes, they cannot be won again"): a clear keeps
+    // the looks won in play, as they are (worn or not), since they may never be won again; its words say so to a player who has any
+    clear: (lb) => 'Your stolen echo and everything bought at the Echo Shrine will be gone, and the next run starts as a first run, hints and all. ' +
+      (lb.progress.won ? 'High scores, settings and the looks you won stay.' : 'High scores and settings stay.'),
+    keep(old, fresh) { if (!old.won) return false; fresh.won = old.won; if (old.belt === WON_BELT) fresh.belt = WON_BELT; return true; } },
+  canRepeat: (lb) => !isSeason(lb.run) || seasonOpen(lb),   // step G4 (kit 0.82.0): a seasonal level closed while the page was open is not played again
+  credits: { music: ['Music made with Google Gemini', 'The Long Vigil \u00b7 Lantern in the Moor'/*NOEL<*/ + ' \u00b7 Iron Solstice'/*>NOEL*/], sound: 'Two sound effects from Pixabay; the rest made in code' },
   // 0.80.0-r1 (design system 35; Barney, 28 November 2026: "Quitting - hands over at end"): in The Wretched Noel, Quit to menu goes to the run's
   // end, where the present is handed over as on a failed run (by the lanterns reached), and then to the menu (kit 0.80.0's onQuit). Its run log
   // says quit. Every other run's Quit to menu, and Restart in every run, bank quietly with no run's end, as before (onLeave)
-  onQuit(g, lb) { if (g.run !== 'noel' || g.check || g.mode === 'lost') return false; runEnded(g, lb, 'quit'); lb.runEnd(() => runEndInfo(g, lb), 0); return true; },
+  onQuit(g, lb) { if (!seasonal(g) || g.check || g.mode === 'lost') return false; runEnded(g, lb, 'quit'); lb.runEnd(() => runEndInfo(g, lb), 0); return true; },
   onLeave(g, lb) { if (g.check) wakeHold(false); else { bankRun(g, lb, false); runEnded(g, lb, 'quit'); } },   // Restart or Quit to menu: the run's echo is banked all the same (step 5f-1: a play check banks nothing; 5f-3: it lets the screen sleep again; the Night pass, part D: the run log, Restart told apart as a run begins at once)
   // step 5f-1: a play check just finished shows its result on the title (5f-2: only if it couldn't in play); the Night pass, part D: the
   // playtest page's Send my runs (?runs) opens the run log on the title
@@ -14653,7 +14716,7 @@ LanternBox.game({
       const sv = savedWaiting(lb);
       if (sv && sv.run === 'rot') return { where: PLACE_SHORT[arenaOfWave(sv.wave)] + ' \u00b7 Wave ' + sv.wave, run: ROT_NAME, lives: sv.lives, echo: sv.now.echo,
         again: sv.wave >= 13, score: sv.felled + ' felled', button: 'Return to the wave', tag: tagOf('rot', sv.diff) };   // step 5 (TitleArch, Relight): "Dawn · Wave 7", "3 lives left · 54 felled"
-      return sv ? { where: sv.run === 'noel' ? 'Noel \u00b7 ' + NOEL_LANTERN[sv.cp] : PLACE_SHORT[sv.p] + ' \u00b7 ' + LANTERN[sv.cp], run: sv.run === 'noel' ? NOEL_RUN.name : RUNS.find((r) => r.id === sv.run).name, lives: sv.lives, echo: sv.echo, again: sv.loop === 2, tag: tagOf(sv.run, sv.diff) } : null;   // design system 25 (Relight): its setting's tag
+      return sv ? { where: isSeason(sv.run) ? SEASON.short + ' \u00b7 ' + SEASON.lanterns[sv.cp] : PLACE_SHORT[sv.p] + ' \u00b7 ' + LANTERN[sv.cp], run: isSeason(sv.run) ? SEASON.name : RUNS.find((r) => r.id === sv.run).name, lives: sv.lives, echo: sv.echo + (sv.gift ? sv.gift.n : 0), again: sv.loop === 2, tag: tagOf(sv.run, sv.diff) } : null;   // (step G4: with a seasonal level's present so far, its only echo)   // design system 25 (Relight): its setting's tag
     },
     back(lb, start) { const sv = savedWaiting(lb); if (sv) { RESUME = sv; start(sv.run); } },
     abandon(lb) { const sv = lb.progress && lb.progress.saved; if (sv) endSaved(lb, sv, 'abandon'); },
@@ -14687,11 +14750,13 @@ LanternBox.game({
   test: PLAYTEST ? undefined : { options: [
     { id: 'check', name: 'Play check', toggle: true, note: 'Start game plays by itself for about two minutes and times each place and its boss (with The Endless Rot on too, each arena\'s waves). Switch it off to play.' },   // step 5f-1
     { id: 'rot', name: 'The Endless Rot', toggle: true, note: "Start game plays The Endless Rot as far as it is built, in Start at's arena. Switch it off for the journey." },   // design system 23, until its way in is built (step 6)
-    ...(NOEL ? [{ id: 'noel', name: 'The Wretched Noel', toggle: true, note: 'Start game plays the Christmas level as far as it is built: The Snowbound Hamlet and The Sprung Horror (From picks its lantern). Switch it off for the journey.' }] : []),   // step G1, until the choice of run has it (step G4)
 /*NOEL<*/
-    ...(NOEL ? [{ id: 'noelDiff', name: 'The Wretched Noel: setting', choices: [['normal', 'Grim'], ['easy', 'Shallow'], ['hard', 'Agony']], note: 'Until its own picker (step G4): each gives its own looks on a first win, with the Cosmetics page on.' }] : []),
+    ...(SEASON_ON ? [{ id: 'season', name: 'The Wretched Noel: dates', choices: [['date', 'By the date'], ['before', 'Before 18 December'], ['open', 'Open'], ['after', 'After 5 January']],
+      note: 'By the date follows this device\'s clock. The others show the game as it will be then: in Choose a run, the Echo Shrine and, as the page opens, a saved run.' }] : []),
+    ...(SEASON_ON ? [{ id: 'noel', name: 'The Wretched Noel', toggle: true, note: 'Start game goes straight into it, on the setting last chosen for it (From picks its lantern), and By the date counts as open. Switch it off for Choose a run.' }] : []),
+    ...(SEASON_ON ? [{ id: 'forgetLooks', name: 'Forget the Christmas looks', toggle: true, note: 'As each new run starts, so its win is a first win again. Clear saved progress keeps them.' }] : []),
+    ...(SEASON_ON ? [{ id: 'hamletSky', name: 'Hamlet: sky', choices: [['brighter', 'Brighter'], ['brightest', 'Brightest'], ['original', 'Original']], note: 'The Snowbound Hamlet\'s sky, from the next run: Brighter (as built), Brightest, or Original (as it was).' }] : []),   // Barney, 26 November 2026: "Can I see brightest"
 /*>NOEL*/
-    ...(NOEL ? [{ id: 'hamletSky', name: 'Hamlet: sky', choices: [['brighter', 'Brighter'], ['brightest', 'Brightest'], ['original', 'Original']], note: 'The Snowbound Hamlet\'s sky, from the next run: Brighter (as built), Brightest, or Original (as it was).' }] : []),   // Barney, 26 November 2026: "Can I see brightest"
     { id: 'teach', name: 'Teaching in play', choices: [['saved', 'First run only'], ['always', 'Always']] },   // step 5e-4
     { id: 'spell', name: 'Attack spell', choices: [['shrine', 'As chosen'], ['fire', 'Fireball'], ['bolt', 'Lightning bolt'], ['acid', 'Acid spray']] },   // step 5e-2
     { id: 'place', name: 'Start at', choices: [['night', 'Night'], ['storm', 'Blood Red Rain'], ['dawn', 'Dawn'], ['mist', 'Mist']] },
@@ -14721,7 +14786,7 @@ LanternBox.game({
       spells: { heal: t.all ? 3 : 0, fire: t.all ? 3 : 0 }, spellList: t.all ? ['heal', 'fire'] : [], sel: 0, castBuf: 0, cast: null, healT: 9,
       manaShown: 1, loot: [], shots: [], chest: null, hand: null,
       pots: { health: 0, mana: 0 }, potLine: {}, drinkT: 9, drinkKind: 'health', fills: [],   // version 11: the potions kept (5e-1: how many)
-      run: lb.run === 'infusion' || lb.run === 'rot' || (NOEL && lb.run === 'noel') ? lb.run : 'bare', echoDue: 0, gift: { n: 0, at: 0 }, banked: null, won: false,   // step 5d: the run played, echo still rising, banked (design system 23: or The Endless Rot)
+      run: lb.run === 'infusion' || lb.run === 'rot' || isSeason(lb.run) ? lb.run : 'bare', echoDue: 0, gift: { n: 0, at: 0 }, banked: null, won: false,   // step 5d: the run played, echo still rising, banked (design system 23: or The Endless Rot)
       took: { scroll: false, sword: false }, usedSave: false, t0: 0, ret: null,
       slots: LIVES };                                // part G: the lives row's lanterns, the most lives held this run (3 to 5)
     if (t.lives) { g.lives = Math.max(1, Math.min(LIVES_MAX, +t.lives || LIVES)); g.slots = Math.max(LIVES, g.lives); }   // Testing: lives at the start   // part C: Night's path loot taken, the saved run used, time played before a continue
@@ -14731,7 +14796,7 @@ LanternBox.game({
     g.potCap = g.run !== 'bare' ? { health: rec.sockets.health, mana: rec.sockets.mana } : { health: 1, mana: 1 };   // The Endless Rot: everything bought, as The Echo Infusion
     g.attack = ['fire', 'bolt', 'acid'].indexOf(t.spell) >= 0 ? t.spell : rec.spell;   // Testing can try any (step 5e-2)
     g.spells = { heal: t.all ? 3 : 0 }; g.spells[g.attack] = t.all ? 3 : 0; g.spellList = t.all ? ['heal', g.attack] : [];
-    if (g.run === 'noel') { g.p = NOEL_P; if (!t.all) { g.spells = { heal: 1 }; g.spells[g.attack] = 1; g.spellList = ['heal', g.attack]; } }   // The Wretched Noel: heal and the attack spell from the start
+    if (seasonal(g)) { g.p = SEASON.p; if (!t.all) { g.spells = { heal: 1 }; g.spells[g.attack] = 1; g.spellList = ['heal', g.attack]; } }   // The Wretched Noel: heal and the attack spell from the start
     g.zaps = []; g.sprays = []; g.patches = [];   // step 5e-2: the bolts, the sprays and the patches on the ground
     g.strikes = []; g.flareT = 9; g.riseHp = null;   // step 5e-7: the bolt's strikes on cover; The Grave Refuses' flare and health stepping up
     g.gobs = []; g.splats = [];                     // step 5e-8: the mouth-hats' gobs in flight, and their splashes
@@ -14739,9 +14804,12 @@ LanternBox.game({
     g.graces = {}; g.warded = false;              // step 5e-3: the Graces held this run, and Lantern Ward used in this place
     g.bound = []; g.justBound = null; g.graveSpent = false; g.wardT = 9;   // step 5e-6b: the order bound, The Grave Refuses spent, the ward's flare
     g.teach = t.teach === 'always' || (!rec.played && !rec.hintsHidden); g.taught = {};   // step 5e-4: teaching in play on a first run
-    g.diff = wantCheck(lb) ? null : diffFor(g.run, g.run === 'bare' ? 'normal' : g.run === 'noel' ? /*NOEL<*/t.noelDiff || /*>NOEL*/rec.diffs.noel || 'normal' : rec.diffs[g.run]);   // (The Wretched Noel: Grim until its picker, step G4)   // design system 25: the run's remembered setting (the choice of run's picker); The Bare Reckoning always Grim; the play check none
+    g.diff = wantCheck(lb) ? null : diffFor(g.run, g.run === 'bare' ? 'normal' : seasonal(g) ? rec.diffs[g.run] || 'normal' : rec.diffs[g.run]);   // design system 25: the run's remembered setting (the choice of run's picker); The Bare Reckoning always Grim; the play check none
     g.loop = t.loop === '2' ? 2 : 1;               // step 5e-5: the first loop, each place in its own order (Testing can start in the second)
     g.orders = g.loop === 2 ? PLACES.map((p) => shuffledOrder(lb, lb.world.level(p).order)) : null;
+/*NOEL<*/
+    if (t.forgetLooks && rec.won && !RESUME) { delete rec.won; if (rec.belt === WON_BELT) rec.belt = 'scarf'; lb.saveProgress(); }   // Testing
+/*>NOEL*/
     wearLook(lb);                   // his belt, and with the Cosmetics its glow and his lantern's glass (design system 27), and the hat (step G3)
     lb.world.repaint(repaintOn(lb));   // kit 0.45.0: again at a run's start, for Testing's row changed since the page opened
     const tg = { strong: ['grave', 'reverb', 'marrow'], new: ['quick', 'draught', 'robber', 'steady', 'thief'], ward: ['ward'] }[t.graces] || [];
@@ -14749,26 +14817,29 @@ LanternBox.game({
     G = g;
     const sv = RESUME; RESUME = null;
     if (wantCheck(lb)) return startCheck(g, lb);   // step 5f-1: the play check, in place of a run
+    if (seasonal(g)) { if (!rec.seasons) rec.seasons = {}; rec.seasons[g.run] = true; }   // step G4: played once, so the choice of run opens by its usual rule
     if (!wantCheck(lb)) rec.lastRun = g.run;   // design system 23: the run last played (saved with the run as it begins)
     lb.runTag(tagOf(g.run, sv ? sv.diff : g.diff));
     lb.hud.call(false);   // design system 26: no spell's call left from a run before   // design system 25 (kit 0.35.0): its setting's tag, for the pause plaque, the run's end and the win (a saved run's own)
-    if (g.run === 'noel') lb.hud.counter(false);   // step G2 (design system 32, WispCounter): no echo counter in The Wretched Noel
+    if (seasonal(g)) lb.hud.counter(false);   // step G2 (design system 32, WispCounter): no echo counter in The Wretched Noel
+/*NOEL<*/
     if (lb.test && lb.world.hamlet && lb.world.hamlet.sky) lb.world.hamlet.sky(lb.test.hamletSky || 'brighter');   // the test link's Testing: the hamlet's sky
+/*>NOEL*/
     if (sv) return sv.run === 'rot' ? resumeRot(g, lb, sv) : resumeRun(g, lb, sv);   // part C: Return to the lantern (step 5: or to the wave)
     if (g.run === 'rot') { startRot(g, lb, t); runBegin(g, lb); return g; }   // design system 23: The Endless Rot, in its arenas (its run logged on the test link)
     runBegin(g, lb);                              // the Night pass, part D: the playtest's run log (the play check is no run)
-    loadPlace(g, lb, g.p, { start: 0, half: 1, boss: g.run === 'noel' ? 3 : 2 }[t.where] || 0);   // (The Wretched Noel: four lanterns, the boss's door the fourth)
+    loadPlace(g, lb, g.p, { start: 0, half: 1, boss: seasonal(g) ? SEASON.door : 2 }[t.where] || 0);   // (The Wretched Noel: four lanterns, the boss's door the fourth)
     lb.hud.health(1); lb.hud.mana(1); lb.hud.armour(g.armour); lb.hud.lives(g.lives, { slots: g.slots }); hudSpells(g, lb); lb.hud.potCap(g.potCap.health, g.potCap.mana); lb.hud.potions(0, 0);
     lb.fade(1);   // black until the first place card lifts
     // design system 18 (PlaceCard): Night's card at the start of the run that will double carries the day's ×2
     // The Wretched Noel (Barney, 28 November 2026: "I also want a grace card pick at the start of the level"): its first card holds a Grace pick, as
     // the journey's cards do between places (the brief had no Graces in this run); bound here, it is in the run saved at the first lantern
-    const offer = g.run === 'noel' ? drawGraces(g, lb) : [];
+    const offer = seasonal(g) ? drawGraces(g, lb) : [];
     let cardOpts = offer.length ? { pick: { heading: 'Bind a twisted Grace', options: offer.map((x) => ({ id: x.id, name: x.name, line: x.line, pic: x.pic, tier: x.tier })), take: (id) => takeGrace(g, lb, id) } }
       : g.loop === 2 ? { again: true } : g.p === 0 && dailyDue(lb, g.run) ? { daily: DAILY } : undefined;
 /*NOEL<*/
     // step G3 (design system 32, PlaceCard): what a first win on this setting still gives, left off once it is won
-    { const left = g.run === 'noel' ? looksLeft(lb, g.diff) : []; if (left.length) cardOpts = Object.assign({}, cardOpts, { first: 'First win on ' + DIFF_NAME[g.diff || 'normal'] + ': ' + SEASON.words[left.join(' ')] }); }
+    { const left = seasonal(g) ? looksLeft(lb, g.diff) : []; if (left.length) cardOpts = Object.assign({}, cardOpts, { first: 'First win on ' + DIFF_NAME[g.diff || 'normal'] + ': ' + SEASON.words[left.join(' ')] }); }
 /*>NOEL*/
     lb.placeCard(placeKey(g), () => { lb.fade(0); enterPlace(g, lb); }, () => { g.mode = 'ground'; if (g.justBound) { lb.hud.line(gracePic(g.justBound), graceOf(g.justBound).name + ' bound'); g.justBound = null; } if (g.teach) startTeaching(g, lb); }, cardOpts);   // step 5e-6b: the second loop's cards say "Again, harder".
     return g;
@@ -14834,7 +14905,7 @@ function playDraw(ctx, g, lb, t) {
   drawMonsters(g, lb, w, camX, true);   // flyers in front of him
   for (const b of g.gobs) w.gob(b.path, b.t / SPIT.fly);   // step 5e-8: the gobs in flight, in front of him
   drawShots(g, lb, w);
-  if (t == null) noelWarm(g, w, lb);     // step 4b: the hamlet's pictures painted ahead (not in the play check's extra frames)
+  if (t == null) seasonWarm(g, w, lb);     // step 4b: the hamlet's pictures painted ahead (not in the play check's extra frames)
   w.end();
 }
 
@@ -14872,7 +14943,7 @@ function moveUpdate(g, lb, dt) {
   }
   checkpoints(g, lb);
   leavePlace(g, lb);
-  noelPresent(g, lb);                 // step G2: The Wretched Noel's present
+  seasonPresent(g, lb);                 // step G2: The Wretched Noel's present
 }
 
 /* ---------- places ---------- */
@@ -14914,14 +14985,14 @@ function enterPlace(g, lb) {         // once the place card's black is down: the
   g.out = false;
   g.warded = false;                    // step 5e-3: Lantern Ward, once in each place
   if (g.graces.iron) { g.armour = 3; lb.hud.armour(3); }   // Iron Skin: every place begins with full armour
-  lb.ambient(g.run === 'noel' ? 'mist' : PLACES[g.p]);   // The Wretched Noel: the Mist's wind for now (the hamlet has no sound of its own designed)
-  lb.music(g.run === 'noel' ? NOEL_TRACK : TRACK[PLACES[g.p]]);    // (The Wretched Noel: Iron Solstice)
+  lb.ambient(placeWind(g));
+  lb.music(placeTrack(g));
   runNote(g, lb, true);                // the Night pass, part D: the run log's place reached
   runSave(g, lb, { fresh: true });     // part C: the run saved as each place begins, as its first lantern
 }
 function leavePlace(g, lb) {         // walking on out of the boss's arena: the next place's card, or after the Mist the win
   if (g.run === 'rot' || g.x < g.L.length + 30 || g.out) return;   // design system 23: an arena is never walked out of
-  if (g.run === 'noel') return;       // The Wretched Noel (step G2): its win comes as the present opens (noelPresent), never by walking on
+  if (seasonal(g)) return;       // The Wretched Noel (step G2): its win comes as the present opens (seasonPresent), never by walking on
   if (g.p === PLACES.length - 1) {   // the win (step 5e-5): after the first loop it offers the second, and Finish banks the run; after the second, banked now
     g.mode = 'over'; g.won = true;
     const o = { scored: g.run === 'bare', shrine: { bank: lb.progress.echo } };
@@ -14960,12 +15031,12 @@ function wouldSteal(g, lb) {
    boss's box, hops and bounces near him (world.PRESENT.drop); he touches it and its lid lifts, its echo streaming into him (PRESENT.open); left
    untouched for PRESENT.wait (8 s), it comes to him by itself (PRESENT.fly) and opens. Then the win (WinCard version 32): the present beside its
    echo, no Lives left, the echo stolen line on Shallow or Agony. */
-function noelGift(g, lb, b) {
-  giftAt(g, lb, NOEL_GIFT.length - 1);
+function seasonGift(g, lb, b) {
+  giftAt(g, lb, SEASON.gift.length - 1);
   const lo = g.L.length - 1100, x = Math.max(lo, Math.min(g.L.length - 60, g.x + (b.bx > g.x ? 80 : -80)));   // near him, on the boss's side
   g.present = { st: 'drop', t0: lb.time + 0.35, x, from: { x: b.bx, y: g.L.ground(b.bx) - 120 } };   // as it falls
 }
-function noelPresent(g, lb) {
+function seasonPresent(g, lb) {
   const p = g.present, P = lb.world.PRESENT;
   if (!p || p.st === 'done' || g.mode === 'over' || g.banked) return;
   const u = lb.time - p.t0;
@@ -14977,7 +15048,7 @@ function noelPresent(g, lb) {
     return;
   }
   if (p.st === 'fly') { if (u >= P.fly) { p.x = g.x; p.st = 'open'; p.t0 = lb.time; lb.sfx('echo', g.gift.n); } return; }
-  if (p.st === 'open' && u >= P.open) { p.st = 'done'; noelWin(g, lb); }
+  if (p.st === 'open' && u >= P.open) { p.st = 'done'; seasonWin(g, lb); }
 }
 function drawGift(g, lb, w) {
   const p = g.present;
@@ -14988,10 +15059,10 @@ function drawGift(g, lb, w) {
   else if (p.st === 'open') w.present(p.x, { open: { x: ch.x, y: ch.y, t: u } });
   else w.present(p.x, { seed: 7 });
 }
-function noelWin(g, lb) {
+function seasonWin(g, lb) {
   g.mode = 'over'; g.won = true; streakReset(lb);
   const b = bankRun(g, lb, true), share = shareText(g.run, g.diff); runEnded(g, lb, 'win');
-  const o = { scored: false, shrine: { bank: lb.progress.echo }, words: NOEL_WIN, lifeBonus: 0, gift: { n: g.gift.n } };
+  const o = { scored: false, shrine: { bank: lb.progress.echo }, words: SEASON.win, lifeBonus: 0, gift: { n: g.gift.n } };
   if (share) o.stolen = { n: b.stolen, daily: false, share };   // the echo stolen line on Shallow or Agony only (WinCard version 32)
   const earned = g.check ? null : winLooks(lb, g.diff);   // step G3: what this win newly gives
   if (earned) o.earned = earned;
@@ -15000,7 +15071,7 @@ function noelWin(g, lb) {
 }
 function checkpoints(g, lb) {        // a checkpoint lights as he passes it, and becomes where he returns
   g.cps.forEach((cp, k) => {
-    if (cp.lit == null && g.x >= cp.x - 20) { cp.lit = lb.time; g.lastCp = Math.max(g.lastCp, k); lb.sfx('checkpoint'); if (giftAt(g, lb, k)) lb.hud.line('present', NOEL_GROWS); runSave(g, lb, { fresh: true }); }   // (step G2: The Wretched Noel's lanterns raise the present)   // part C: the run saved at each lantern lit
+    if (cp.lit == null && g.x >= cp.x - 20) { cp.lit = lb.time; g.lastCp = Math.max(g.lastCp, k); lb.sfx('checkpoint'); if (giftAt(g, lb, k)) lb.hud.line('present', SEASON.giftGrows); runSave(g, lb, { fresh: true }); }   // (step G2: The Wretched Noel's lanterns raise the present)   // part C: the run saved at each lantern lit
   });
 }
 
@@ -15301,7 +15372,7 @@ function enterStep(m, g, lb, dt) {     // walking or flying in to its entry poin
   if (m.kind === 'crawler') v = m.walkT % 0.7 < 0.35 ? K.speed : 0;
   else if (m.kind === 'hatmaw') v = Math.sin(m.walkT * 5.72) > 0 ? K.speed : 0;
   else if (m.kind === 'ghoul2') v = K.speed * Math.max(0, Math.sin(m.walkT * 4.5)) ** 2;
-  v *= hard(g, 'speed') * noelPace(g, m);
+  v *= hard(g, 'speed') * seasonPace(g, m);
   m.bx += dir * Math.min(v * dt, Math.abs(m.entry - m.bx));
   if (!K.ground) m.by += Math.max(-40 * dt, Math.min(40 * dt, g.L.ground(m.bx) - K.hover - m.alt - m.by));
   place(m, g, m.bx, 0);
@@ -15335,8 +15406,8 @@ function enterArena(g, lb) {         // as enterPlace: Lantern Ward and Iron Ski
   g.out = false;
   g.warded = false;
   if (g.graces.iron) { g.armour = 3; lb.hud.armour(3); }
-  lb.ambient(g.run === 'noel' ? 'mist' : PLACES[g.p]);   // The Wretched Noel: the Mist's wind for now (the hamlet has no sound of its own designed)
-  lb.music(g.run === 'noel' ? NOEL_TRACK : TRACK[PLACES[g.p]]);    // (The Wretched Noel: Iron Solstice)
+  lb.ambient(placeWind(g));
+  lb.music(placeTrack(g));
 }
 function holdArena(g) {              // between the ends, as bossUpdate holds him in a boss's arena (its ends are flat, so his feet stay on the ground)
   const l = ARENA_HOLD, r = g.L.length - ARENA_HOLD;
@@ -15634,7 +15705,7 @@ function damage(g, lb, m, n, dir) {    // a blow or a fireball: it flares and jo
 function defeat(g, lb, m) {            // card pieces and its wisp rising to the score (the kit's, 1.6 s); the echo counts as it arrives
   m.st = 'defeat'; m.t = 0; m.atk = null; m.wdx = 0; m.ody = 0; m.beatenAt = lb.time;
   if (g.run === 'rot') { const sure = rotFelled(g, lb, m); feast(g, lb, false); if (sure) sureDrop(g, lb, m); else dropLoot(g, lb, m); return; }   // The Endless Rot: felled, not echo (step 2); the sure drop (step 3)
-  if (g.run === 'noel') { lb.sfx('defeat', 0); feast(g, lb, false); dropLoot(g, lb, m); return; }   // The Wretched Noel: monsters bank no echo; their wisps still rise, uncounted (the kit's defeat draws them; Barney, 26 November 2026)
+  if (seasonal(g)) { lb.sfx('defeat', 0); feast(g, lb, false); dropLoot(g, lb, m); return; }   // The Wretched Noel: monsters bank no echo; their wisps still rise, uncounted (the kit's defeat draws them; Barney, 26 November 2026)
   const n = MON[m.kind].wisps * hard(g, 'echo');   // step 5e-5: doubled in the second loop
   lb.sfx('defeat', n);                 // step 5d: the card tearing, then its wisp's echo, louder the more echo it gives
   g.echoDue += n;
@@ -15811,9 +15882,9 @@ function drawPatches(g, lb, w) { for (const p of g.patches) if (p.t >= 0) w.acid
 // A life lost in the fight brings him back at the boss's door, the boss whole again.
 const ease3 = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v)), lerp3 = (a, b, v) => a + (b - a) * v, win3 = (u, a, b) => (u >= a && u < b ? (u - a) / (b - a) : null);
 function newBoss(g) {
-  const P = g.run === 'noel' ? 'mist' : PLACES[g.p], B = g.run === 'noel' ? NOEL_BOSS : BOSS[P];   // The Wretched Noel: The Sprung Horror on the Gaping Tree's fight
+  const P = seasonal(g) ? SEASON.bossOf : PLACES[g.p], B = seasonal(g) ? SEASON.boss : BOSS[P];   // The Wretched Noel: The Sprung Horror on the Gaping Tree's fight
   const C = climbFor(g, P);   // design system 26: its step of the climb, its marks whole (so whole again after a life lost)
-  return { st: 'wait', place: P, nameOf: g.run === 'noel' ? 'yule' : P, name: '', hp: B.hp * hard(g, 'boss'), max: B.hp * hard(g, 'boss'), bx: g.L.length - B.at, f: 1, move: null, rest: 1.2, t: 0, hitT: null,
+  return { st: 'wait', place: P, nameOf: seasonal(g) ? SEASON.place : P, name: '', hp: B.hp * hard(g, 'boss'), max: B.hp * hard(g, 'boss'), bx: g.L.length - B.at, f: 1, move: null, rest: 1.2, t: 0, hitT: null,
     last: null, lock: false, climb: C, marks: C ? C.marks.map((at) => ({ at, spent: false })) : null, close: 0, mendDue: null, glances: [], after: null };
 }
 // design system 26: the boss's bar, with its marks, and the mend's parts when given
@@ -16080,10 +16151,10 @@ function bossDamage(g, lb, n, src) {   // src: 'sword' for a blow; else an attac
   // beaten: its card pieces and golden wisp, the bar goes, its sure drop, and its crawlers break up with it
   b.st = 'defeat'; b.t = 0; b.move = null;
   lb.sfx('bossDefeated'); lb.hud.boss(null);
-  if (!g.check && g.run !== 'noel' && b.place !== PLACES[PLACES.length - 1]) happyOnce(lb, b.place);   // kit 0.40.0: a happy moment the first time each boss is beaten (the last boss's is the win's)
+  if (!g.check && !seasonal(g) && b.place !== PLACES[PLACES.length - 1]) happyOnce(lb, b.place);   // kit 0.40.0: a happy moment the first time each boss is beaten (the last boss's is the win's)
   if (b.place === 'night' && !g.check && g.run !== 'rot' && lb.progress && !lb.progress.rotOpen) { lb.progress.rotOpen = true; lb.saveProgress(); }   // design system 23 (NewRun): The Endless Rot opens, free, with one saved flag
   // part G: a life, or at five lives LIFE_ECHO more echo with the boss's own (one count, one echo sound)
-  if (g.run === 'noel') { noelGift(g, lb, b); return; }   // The Wretched Noel: no echo or life from its boss; its present (step G2)
+  if (seasonal(g)) { seasonGift(g, lb, b); return; }   // The Wretched Noel: no echo or life from its boss; its present (step G2)
   const full = g.lives >= LIVES_MAX, bossEcho = (BOSS_WISPS + (full ? LIFE_ECHO : 0)) * hard(g, 'echo');   // step 5e-5: doubled in the second loop
   g.echoDue += bossEcho;
   lb.after(1.2, () => {                // step 5d: its golden wisp's echo
@@ -16453,10 +16524,10 @@ function spawnMonsters(g, lb) {
   g.mons = [];
   g.walls = g.L.pits.concat(g.L.banks.filter((b) => Math.abs(bankRise(g, b)) >= BANK_MIN), g.pieces.map((p) => [p.x0, p.x1]));
   if (g.monsTest === 'none') return;
-  const mix = g.run === 'noel' ? NOEL_MIX : MIX[PLACES[g.p]];
+  const mix = seasonal(g) ? SEASON.mix : MIX[PLACES[g.p]];
   let n = 0, h = 0, st = 0;            // h: the climb's half, 0 before the halfway lantern, 1 after; st: The Wretched Noel's stage, 0 to 2
   const share = (sh) => { let r = lb.rand(); for (const [k, w] of sh) if ((r -= w) < 0) return k; return sh[sh.length - 1][0]; };
-  const kindOf = (role) => g.monsTest === 'hatmaw' ? 'hatmaw' : mix.share ? share(mix.share[st]) : role === 'S' ? 'crawler' : role === 'F' ? (g.run === 'noel' ? 'crawler' : 'bat2') : lb.rand() < mix.big[h] ? 'walker' : lb.pick(mix.M);   // The Wretched Noel: its shares decide every role (0.80.0-r1: the ribbon bow among them)
+  const kindOf = (role) => g.monsTest === 'hatmaw' ? 'hatmaw' : mix.share ? share(mix.share[st]) : role === 'S' ? 'crawler' : role === 'F' ? (seasonal(g) ? 'crawler' : 'bat2') : lb.rand() < mix.big[h] ? 'walker' : lb.pick(mix.M);   // The Wretched Noel: its shares decide every role (0.80.0-r1: the ribbon bow among them)
   g.L.sections.forEach((s, i) => {
     h = i < HALF ? 0 : 1;              // the climb: stretches numbered along the path, 1 to 10
     st = Math.min(2, Math.floor(i / HALF));   // (The Wretched Noel: its lanterns after the fifth and tenth sections)
@@ -16612,7 +16683,7 @@ function monsterUpdate(m, g, lb, dt, busy, camX) {
   m.moving = want || (m.kind === 'hatmaw' && m.walkT > 0);
   if (m.patrol) v *= 0.6;              // walking its stretch, it goes slower than it comes at him
   if (m.rush > 0) { m.rush -= dt; if (want) v = Math.max(v, K.speed * (m.kind === 'hatmaw' ? 1.3 : 1.8)); }   // struck: it rushes in to strike back
-  v *= hard(g, 'speed') * noelPace(g, m);   // step 5e-5: faster in the second loop (and The Wretched Noel's own paces)
+  v *= hard(g, 'speed') * seasonPace(g, m);   // step 5e-5: faster in the second loop (and The Wretched Noel's own paces)
   const s = Math.sign(goal - m.bx);
   let nx = m.bx + s * Math.min(Math.abs(goal - m.bx), v * dt);
   let bumped = false;
@@ -16843,13 +16914,13 @@ function startCheck(g, lb) {
     // journey's check settles on Night's path among its monsters; the first leg then begins afresh
     startWave(g, lb, ROT_CHECK.waves[0], false);
     g.wave.gap = ROT_CHECK.fill;
-  } else if (noel) {                   // The Wretched Noel's: the hamlet's busiest stretch, then The Sprung Horror alone, with what its run starts with
-    g.run = 'noel'; g.p = NOEL_P;
+  }/*NOEL<*/ else if (noel) {                   // The Wretched Noel's: the hamlet's busiest stretch, then The Sprung Horror alone, with what its run starts with
+    g.run = SEASON.id; g.p = SEASON.p;
     g.spells = { heal: 1 }; g.spells[g.attack] = 1; g.spellList = ['heal', g.attack];
-    if (CHECK_NOELPARTS || CHECK_NOELLAYERS || CHECK_NOELTHRU || CHECK_NOELCOST || CHECK_NOELFLY || CHECK_NOELSTEPS || CHECK_NOELSIZE || CHECK_NOELLEAN) { g.check.parts = true; g.check.size = CHECK_NOELSIZE; g.check.lean = CHECK_NOELLEAN; g.check.layers = CHECK_NOELLAYERS; g.check.light = CHECK_NOELTHRU; g.check.cost = CHECK_NOELCOST; g.check.fly = CHECK_NOELFLY; g.check.steps = CHECK_NOELSTEPS; (CHECK_NOELLEAN ? NOEL_LEAN : CHECK_NOELSIZE ? NOEL_SIZE : CHECK_NOELSTEPS ? NOEL_STEPS : CHECK_NOELFLY ? NOEL_FLY : CHECK_NOELCOST ? NOEL_COST : CHECK_NOELTHRU ? NOEL_THRU : CHECK_NOELLAYERS ? NOEL_LAYERS : NOEL_PARTS).forEach((q) => g.check.legs.push({ p: NOEL_P, boss: !!q.boss, n: 0, noel: true, part: q.part, off: q.off, way: q.way, moon: q.moon, fly: q.fly, fstep: q.fstep, sheet: q.sheet, room: q.room, probe: q.probe, compare: !!q.compare })); }   // step 4b; kit 0.68.1: or its layers; kit 0.69.0: or its light through the clouds
-    else g.check.legs.push({ p: NOEL_P, boss: false, n: 0, noel: true }, { p: NOEL_P, boss: true, n: 0, noel: true });
-    withSeed(1, () => loadPlace(g, lb, NOEL_P, 0));
-  } else {
+    if (CHECK_NOELPARTS || CHECK_NOELLAYERS || CHECK_NOELTHRU || CHECK_NOELCOST || CHECK_NOELFLY || CHECK_NOELSTEPS || CHECK_NOELSIZE || CHECK_NOELLEAN) { g.check.parts = true; g.check.size = CHECK_NOELSIZE; g.check.lean = CHECK_NOELLEAN; g.check.layers = CHECK_NOELLAYERS; g.check.light = CHECK_NOELTHRU; g.check.cost = CHECK_NOELCOST; g.check.fly = CHECK_NOELFLY; g.check.steps = CHECK_NOELSTEPS; (CHECK_NOELLEAN ? NOEL_LEAN : CHECK_NOELSIZE ? NOEL_SIZE : CHECK_NOELSTEPS ? NOEL_STEPS : CHECK_NOELFLY ? NOEL_FLY : CHECK_NOELCOST ? NOEL_COST : CHECK_NOELTHRU ? NOEL_THRU : CHECK_NOELLAYERS ? NOEL_LAYERS : NOEL_PARTS).forEach((q) => g.check.legs.push({ p: SEASON.p, boss: !!q.boss, n: 0, noel: true, part: q.part, off: q.off, way: q.way, moon: q.moon, fly: q.fly, fstep: q.fstep, sheet: q.sheet, room: q.room, probe: q.probe, compare: !!q.compare })); }   // step 4b; kit 0.68.1: or its layers; kit 0.69.0: or its light through the clouds
+    else g.check.legs.push({ p: SEASON.p, boss: false, n: 0, noel: true }, { p: SEASON.p, boss: true, n: 0, noel: true });
+    withSeed(1, () => loadPlace(g, lb, SEASON.p, 0));
+  }/*>NOEL*/ else {
     PLACES.forEach((p, k) => g.check.legs.push({ p: k, boss: false, n: 0 }, { p: k, boss: true, n: 0 }));
     withSeed(1, () => loadPlace(g, lb, 0, 0));
   }
@@ -16882,18 +16953,20 @@ function nextLeg(g, lb) {
   if (C.i >= C.legs.length) return finishCheck(g, lb);
   const leg = C.legs[C.i], prev = C.legs[C.i - 1];
   lb.hud.boss(null);
+/*NOEL<*/
   if (C.parts && lb.world._hamletOff) lb.world._hamletOff(leg.off || {});   // step 4b: this leg's parts left out
   if (C.parts && lb.world._thruWay) lb.world._thruWay(leg.way == null ? null : leg.way);   // kit 0.69.0: and the way its light through the clouds is made
   if (C.parts && lb.world._moonWay) { lb.world._moonWay(leg.moon == null ? null : leg.moon); lb.world._probe(leg.probe || 0); }
   if (C.parts && lb.world._flyWay) lb.world._flyWay(leg.fly == null ? null : leg.fly);   // kit 0.71.0: and the way its backlit flyers are laid
   if (C.parts && lb.world._flyStep) { lb.world._flyStep(leg.fstep || 0); lb.world._flySheet(leg.sheet == null ? null : leg.sheet); }
   if (C.parts && lb.world._flyRoom) lb.world._flyRoom(leg.room || null);   // kit 0.71.2: and whether their wing pictures are given room   // kit 0.71.1: and how far they are made, and from one sheet or not   // kit 0.70.0: and its moonlight, and the probe's empty canvases
+/*>NOEL*/
   if (leg.wave) {                      // The Endless Rot's: the arena, and its wave begun with no line, the arena filling quickly (ROT_CHECK)
     loadArena(g, lb, leg.p);
     startWave(g, lb, leg.wave, false);
     C.gap = g.wave.gap; g.wave.gap = ROT_CHECK.fill;
   } else if (leg.boss) {               // at the boss's door: the path's monsters left behind, so it is fought alone, with what it summons
-    withSeed(1000 * (leg.p + 1), () => loadPlace(g, lb, leg.p, g.run === 'noel' ? 3 : 2));   // (The Wretched Noel: its boss's door is its fourth lantern)
+    withSeed(1000 * (leg.p + 1), () => loadPlace(g, lb, leg.p, seasonal(g) ? SEASON.door : 2));   // (The Wretched Noel: its boss's door is its fourth lantern)
     g.mons = [];
   } else {
     const best = busiest(g, lb, leg.p);
@@ -17050,7 +17123,9 @@ function finishCheck(g, lb) {
     picture: s.picture, effects: !!s.effects, rm: !!s.reduceMotion, slips: C.slips, picLost: C.picLost, legs: C.res, trials: lb.trials || [] };   // trials: kit 0.20.2
   if (C.rot) res.rot = true;           // The Endless Rot's
   if (C.noel) res.noel = true;         // The Wretched Noel's
+/*NOEL<*/
   if (C.parts) { res.parts = true; if (C.layers) res.layers = true; if (C.light) res.light = true; if (C.cost) res.cost = true; if (C.fly) res.fly = true; if (C.steps) res.steps = true; if (C.size) res.size = true; if (C.lean) res.lean = true; if (lb.world._hamletOff) lb.world._hamletOff({}); if (lb.world._thruWay) lb.world._thruWay(null); if (lb.world._moonWay) { lb.world._moonWay(null); lb.world._probe(0); } if (lb.world._flyWay) lb.world._flyWay(null); if (lb.world._flyStep) { lb.world._flyStep(0); lb.world._flySheet(null); } if (lb.world._flyRoom) lb.world._flyRoom(null); }   // step 4b: and its parts, every part back on
+/*>NOEL*/
   C.result = readCheck(res);
   // 0.68.0-r1: a result its own reader refuses is said on the screen, again every 4 s, and the scene left as it is: before, the run
   // ended in the pause plaque with nothing to say why
@@ -17132,7 +17207,7 @@ function checkShown(lb) {
   if (res) lb.ui.open((ui) => checkPlaque(lb, ui, res));
   return !!res;
 }
-const legName = (lb, r) => r.noel ? 'Noel' + (r.boss ? ', The Sprung Horror' : ', the path (' + r.n + (r.n === 1 ? ' monster)' : ' monsters)')) + (r.part ? ', ' + r.part + (r.compare ? ' (for comparison, not counted)' : '') : '') : PLACE_SHORT[r.place] + (r.wave ? ', wave ' + r.wave + ' (at most ' + r.n + (r.n === 1 ? ' monster)' : ' monsters)') :   // The Endless Rot's
+const legName = (lb, r) => /*NOEL<*/r.noel ? 'Noel' + (r.boss ? ', The Sprung Horror' : ', the path (' + r.n + (r.n === 1 ? ' monster)' : ' monsters)')) + (r.part ? ', ' + r.part + (r.compare ? ' (for comparison, not counted)' : '') : '') : /*>NOEL*/PLACE_SHORT[r.place] + (r.wave ? ', wave ' + r.wave + ' (at most ' + r.n + (r.n === 1 ? ' monster)' : ' monsters)') :   // The Endless Rot's
   r.boss ? ', ' + lb.world.bossNames[PLACES[r.place]] : ', the path (' + r.n + (r.n === 1 ? ' monster)' : ' monsters)'));
 const drawnIn = (r) => (r.keptUp ? 'under ' : '') + r.drawn.toFixed(1) + ' ms';
 // (Barney, 26 November 2026: the Hamlet's speed test read "does not pass" on the Fire only for its two comparison legs, which are not in the game;
@@ -17144,7 +17219,7 @@ const computerPass = (res) => playLegs(res).every((r) => r.fps >= 58);
 function checkText(lb, res) {
   const lvl = res.legs[res.legs.length - 1].level;
   const lines = [
-    'Gloam Hallow ' + (PLAYTEST ? 'speed test' : 'play check') + (res.rot ? ', ' + ROT_NAME : res.noel ? ', ' + NOEL_RUN.name + (res.lean ? ', its sleigh and bats, leaner' : res.size ? ', small pictures by size' : res.steps ? ', its sleigh and bats, step by step' : res.fly ? ', its sleigh and bats' : res.cost ? ', what each thing costs' : res.light ? ', its light through the clouds' : res.layers ? ', its layers' : res.parts ? ', its parts' : '') : '') + ', ' + res.day + ', kit ' + res.kit,
+    'Gloam Hallow ' + (PLAYTEST ? 'speed test' : 'play check') + (res.rot ? ', ' + ROT_NAME : /*NOEL<*/res.noel ? ', ' + SEASON.name + (res.lean ? ', its sleigh and bats, leaner' : res.size ? ', small pictures by size' : res.steps ? ', its sleigh and bats, step by step' : res.fly ? ', its sleigh and bats' : res.cost ? ', what each thing costs' : res.light ? ', its light through the clouds' : res.layers ? ', its layers' : res.parts ? ', its parts' : '') : /*>NOEL*/'') + ', ' + res.day + ', kit ' + res.kit,
     res.device + ' · ' + res.width + ' × ' + res.height + ' at ' + res.k.toFixed(2) + '× · ' + res.lines + ' lines wide · Picture ' + PICTURE_NAMES[res.picture] +
       (lvl ? ' (' + PICTURE_NAMES[lvl] + ')' : '') + (res.effects ? '' : ' · effects off') + (res.rm ? ' · reduce motion' : '') + (res.slips ? ' · ' + res.slips + ' falls' : '') +
       (res.picLost ? ' · the picture was lost ' + res.picLost + (res.picLost === 1 ? ' time' : ' times') : '') +
@@ -17158,7 +17233,7 @@ function checkText(lb, res) {
 }
 // the result on the title (the plaque built from the kit's parts): each place's path and boss, the targets, and the ways to send it
 function checkPlaque(lb, ui, res, inRun) {   // inRun (5f-2): over the paused scene, so Close leaves the run
-  const phone = ui.phone, text = checkText(lb, res), subject = 'Gloam Hallow ' + (PLAYTEST ? 'speed test' : 'play check') + (res.rot ? ', ' + ROT_NAME : res.noel ? ', ' + NOEL_RUN.name + (res.lean ? ', its sleigh and bats, leaner' : res.size ? ', small pictures by size' : res.steps ? ', its sleigh and bats, step by step' : res.fly ? ', its sleigh and bats' : res.cost ? ', what each thing costs' : res.light ? ', its light through the clouds' : res.layers ? ', its layers' : res.parts ? ', its parts' : '') : '');
+  const phone = ui.phone, text = checkText(lb, res), subject = 'Gloam Hallow ' + (PLAYTEST ? 'speed test' : 'play check') + (res.rot ? ', ' + ROT_NAME : /*NOEL<*/res.noel ? ', ' + SEASON.name + (res.lean ? ', its sleigh and bats, leaner' : res.size ? ', small pictures by size' : res.steps ? ', its sleigh and bats, step by step' : res.fly ? ', its sleigh and bats' : res.cost ? ', what each thing costs' : res.light ? ', its light through the clouds' : res.layers ? ', its layers' : res.parts ? ', its parts' : '') : /*>NOEL*/'');
   const { panel, face } = ui.plaque('gh-ck', 560, 640, phone ? 'gap:6px;padding:12px 16px 12px' : 'gap:10px;padding:18px 20px 14px');
   const head = ui.heading('gh-ck', PLAYTEST ? 'Speed test' : 'Play check');
   const t = ui.el('table', 'lb-scores');

@@ -1342,7 +1342,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}   /* kit 0.36.1: text 
 (function () {
   'use strict';
 
-  const VERSION = '0.81.0';
+  const VERSION = '0.82.0';
   // kit 0.18.0: the portal this copy was built for, set by build.py (python lantern-box/kit/build.py --portal crazygames <game>); the
   // arcade's own build leaves it empty. CrazyGames forbids a game's own full-screen button, so there the tile goes (ArchTile, HudTile).
   const PORTAL = '__LB_PORTAL__' === 'crazygames' ? 'crazygames' : '';
@@ -9683,9 +9683,14 @@ return{build,set,setPotion,stickShow,ICON,POT,OPTS,oct,ensureDefs,ROLL_ZONE,inRo
     let progress = null;
     if (saveCfg) { try { progress = loadSave(); } catch (e) { console.error(e); progress = {}; } }
     const saveProgress = () => { if (saveCfg && progress) { progress.v = saveVersion; store.set(saveKey, progress); } };
+    // kit 0.82.0 (Barney, 29 November 2026, for Gloam Hallow's looks won in play: "the looks should be kept"): save.keep(old, fresh) may carry
+    // parts of the old record into the fresh one as it is cleared, and answers true if it did (the fresh record is then written). And
+    // save.clear, the confirmation's words, may be a function (clear(lb)), for words that depend on what the player has
     function clearProgress() {
+      const old = progress;
       store.remove(saveKey);
       progress = freshSave();
+      if (saveCfg.keep && old) { let kept = false; try { kept = saveCfg.keep(old, progress) === true; } catch (e) { reportError(e); progress = freshSave(); } if (kept) saveProgress(); }
       if (saveCfg.onClear) { try { saveCfg.onClear(api); } catch (e) { reportError(e); } }
     }
     const audio = makeAudio(settings);
@@ -10746,7 +10751,10 @@ return{build,set,setPotion,stickShow,ICON,POT,OPTS,oct,ensureDefs,ROLL_ZONE,inRo
     }
     // kit 0.10.0: onLeave(g, lb) in the config hears of a run left before its end (Restart or Quit to menu), so the game can bank what it earned
     function leaveRun() { if (state.inGame && !state.over && cfg.onLeave) { try { cfg.onLeave(state.game, api); } catch (e) { reportError(e); } } }
-    const startOver = () => { sfx('confirm'); pauseWhy = false; leaveRun(); closeDialog(); startGame(); };
+    // kit 0.82.0 (Barney, 29 November 2026, for a seasonal level that closes while the page is open): canRepeat(lb) in the config, answering
+    // false, says the run just played (lb.run) can't be played again: Play again and Restart (which still banks the run first) then go to the title
+    const canRepeat = () => { if (typeof cfg.canRepeat !== 'function') return true; try { return cfg.canRepeat(api) !== false; } catch (e) { reportError(e); return true; } };
+    const startOver = () => { sfx('confirm'); pauseWhy = false; leaveRun(); if (!canRepeat()) return quitToTitle(); closeDialog(); startGame(); };
     // kit 0.80.0 (design system 35; Barney, 28 November 2026: "Quitting - hands over at end"): onQuit(g, lb) in the config may take Quit to menu
     // over for a run (true): the pause closes and the game ends the run its own way (lb.runEnd), whose plaque then leads to the menu. Any other
     // answer, or none, quits as before (onLeave, then the title)
@@ -11016,7 +11024,9 @@ return{build,set,setPotion,stickShow,ICON,POT,OPTS,oct,ensureDefs,ROLL_ZONE,inRo
       const { panel, face } = plaque('lb-cl-t', 400, 440, 'gap:12px;padding:22px 22px 18px', 'is-centred');
       panel.setAttribute('role', 'alertdialog');
       panel.setAttribute('aria-describedby', 'lb-cl-d');
-      const note = txt('p', 'lb-note', saveCfg.clear || 'Everything this game has saved will be gone. High scores and settings stay.');
+      let words = saveCfg.clear;
+      if (typeof words === 'function') { try { words = words(api); } catch (e) { reportError(e); words = ''; } }   // kit 0.82.0
+      const note = txt('p', 'lb-note', words || 'Everything this game has saved will be gone. High scores and settings stay.');
       note.id = 'lb-cl-d';
       note.style.textAlign = 'center';
       const k = button('Keep it', true, true);
@@ -12609,7 +12619,9 @@ return{build,set,setPotion,stickShow,ICON,POT,OPTS,oct,ensureDefs,ROLL_ZONE,inRo
          lb.saveProgress(); Settings then offers Clear saved progress (from the title). lb.runEnd(info, delay) ends the run with the run's
          end in place of game over (see runEnd). onLeave(g, lb) hears of a run left by Restart or Quit to menu. Kit 0.80.0: onQuit(g, lb), answering true, takes Quit to menu over for that run (the pause closes; the game calls lb.runEnd).
          Kit 0.81.0 (design system 32): lb.win({ earned: { text, worn, look: { belt, hat } } }), what a win newly gave; lb.placeCard(..,
-         { first: words }), a gold line of the game's own; lb.ui.lookPic(w, h, { belt, hat, crop }), his picture in the looks. credits: { music: [line,
+         { first: words }), a gold line of the game's own; lb.ui.lookPic(w, h, { belt, hat, crop }), his picture in the looks.
+         Kit 0.82.0: save: { clear(lb), keep(old, fresh) }, the clear confirmation's words from the game, and what a clear keeps;
+         canRepeat(lb), false where Play again and Restart can't start lb.run again (they go to the title). credits: { music: [line,
          note], sound: line } words the Credits plaque. Kit 0.10.2: shrine: { bank(lb) } puts the Echo Shrine on the title's arch in High
          scores' place (the kit's stand-in until it is built) and High scores on an arch tile beside sound. lb.sfx('defeat', echo) and lb.sfx('echo', 25): the wisp's echo, louder the more it
          gives. lb.keyLetter('A'): the letter on the player's own keyboard in that place, for a game's own hints. P pauses and resumes,
